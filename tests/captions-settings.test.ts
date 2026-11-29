@@ -13,10 +13,10 @@ describe("caption settings", () => {
     assert.equal(validateOffsetMs("100").ok, false);
   });
 
-  it("defaults: offset 0, music off with the standard text", () => {
+  it("defaults: offset 0, music on with the standard text", () => {
     const d = defaultCaptionSettings();
     assert.equal(d.offsetMs, 0);
-    assert.deepEqual(d.music, { enabled: false, text: "[Musiikkia]", minSeconds: 5, repeatSeconds: 0 });
+    assert.deepEqual(d.music, { enabled: true, text: "[Musiikkia]", minSeconds: 5, repeatSeconds: 0 });
   });
 
   it("validates music patches and keeps the untouched fields", () => {

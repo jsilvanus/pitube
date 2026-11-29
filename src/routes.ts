@@ -126,7 +126,7 @@ export function registerRoutes(
     return reply.code(200).send({ offsetMs: next.offsetMs });
   });
 
-  // Music caption ("[Musiikkia]"): off by default
+  // Music caption ("[Musiikkia]"): on by default
   app.get("/api/v1/captions/music", async () => captionSettings.get().music);
 
   app.put<{ Body: Record<string, unknown> | undefined }>("/api/v1/captions/music", async (request, reply) => {

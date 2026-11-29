@@ -139,7 +139,7 @@ pitube can fetch `YOUTUBE_REFRESH_TOKEN` itself. It needs `YOUTUBE_CLIENT_ID` an
 - `GET /api/v1/captions/offset`, `PUT /api/v1/captions/offset` `{ "offsetMs": -2500 }`; shown as `captions.offsetMs` in `GET /api/v1/status`.
 - CLI: `pitube captions offset` (show) and `pitube captions offset <ms>` (set).
 
-**Music caption (off by default).** pigateway forwards pivoice's music label as `sound.music` start/end events. pitube sends `text` (default `[Musiikkia]`) when a start has held for `minSeconds`, stamped like speech; an end before that cancels it. `repeatSeconds` 0 sends once per passage, or repeats every 15-300 s while the music lasts. The detector is a spectral heuristic, not a trained model: keep this off until the logs show the labels are right.
+**Music caption (on by default; `PUT /api/v1/captions/music {"enabled":false}` switches it off).** pigateway forwards pivoice's music label as `sound.music` start/end events. pitube sends `text` (default `[Musiikkia]`) when a start has held for `minSeconds`, stamped like speech; an end before that cancels it. `repeatSeconds` 0 sends once per passage, or repeats every 15-300 s while the music lasts. The detector is a spectral heuristic, not a trained model: keep this off until the logs show the labels are right.
 
 - `GET /api/v1/captions/music`, `PUT /api/v1/captions/music` `{ "enabled": true, "text": "[Musiikkia]", "minSeconds": 5, "repeatSeconds": 0 }`.
 - CLI: `pitube captions music` (show), `pitube captions music on|off [--text t] [--minSeconds n] [--repeatSeconds n]`.

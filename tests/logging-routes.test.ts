@@ -47,9 +47,9 @@ describe("logging and caption settings routes", () => {
     assert.equal(status.json().captions.offsetMs, -2500);
   });
 
-  it("music caption: off by default, updates validated", async () => {
+  it("music caption: on by default, updates validated", async () => {
     const a = app();
-    assert.equal((await a.server.inject({ method: "GET", url: "/api/v1/captions/music" })).json().enabled, false);
+    assert.equal((await a.server.inject({ method: "GET", url: "/api/v1/captions/music" })).json().enabled, true);
     const put = await a.server.inject({ method: "PUT", url: "/api/v1/captions/music", payload: { enabled: true, repeatSeconds: 30 } });
     assert.equal(put.json().enabled, true);
     assert.equal(put.json().repeatSeconds, 30);

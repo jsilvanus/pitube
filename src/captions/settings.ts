@@ -21,7 +21,7 @@ export interface CaptionSettings {
 export function defaultCaptionSettings(): CaptionSettings {
   return {
     offsetMs: 0,
-    music: { enabled: false, text: "[Musiikkia]", minSeconds: 5, repeatSeconds: 0 },
+    music: { enabled: true, text: "[Musiikkia]", minSeconds: 5, repeatSeconds: 0 },
   };
 }
 
