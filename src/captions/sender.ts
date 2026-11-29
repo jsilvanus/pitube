@@ -20,6 +20,7 @@ export class LiveCaptionSender {
   private readonly sender: InstanceType<typeof YoutubeLiveCaptionSender>;
   private readonly onSequence?: (nextSequence: number) => void;
   private isStarted = false;
+  private clockOffset: { offsetMs: number; rttMs: number; at: string } | null = null;
   private stats: CaptionStats = {
     sent: 0,
     dropped: 0,
@@ -48,6 +49,30 @@ export class LiveCaptionSender {
       this.sender.start();
       this.isStarted = true;
     }
+  }
+
+  /**
+   * Diagnostic only: asks YouTube's ingestion endpoint for its clock (lcyt heartbeat sync) and
+   * records the offset between YouTube and this host. It does not change any caption timestamp.
+   * Captions are stamped from the operator PC's audio clock, so this host's offset is a hint, not the fix.
+   */
+  async syncClock(): Promise<{ offsetMs: number; rttMs: number } | null> {
+    if (!this.isStarted) return null;
+    try {
+      const result = await this.sender.sync();
+      if (!result.serverTimestamp) return null;
+      this.clockOffset = { offsetMs: result.syncOffset, rttMs: result.roundTripTime, at: new Date().toISOString() };
+      return { offsetMs: result.syncOffset, rttMs: result.roundTripTime };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(`pitube: YouTube clock sync failed: ${this.redact(message)}`);
+      return null;
+    }
+  }
+
+  /** Last YouTube clock comparison (null until one succeeded). */
+  getClockOffset(): { offsetMs: number; rttMs: number; at: string } | null {
+    return this.clockOffset;
   }
 
   stop(): void {

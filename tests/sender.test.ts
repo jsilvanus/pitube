@@ -31,3 +31,11 @@ describe("LiveCaptionSender", () => {
     assert.equal(sender.getSequence(), 42);
   });
 });
+
+describe("LiveCaptionSender clock sync", () => {
+  it("returns null and records nothing before start", async () => {
+    const sender = new LiveCaptionSender({ streamKey: "dummy_key" });
+    assert.equal(await sender.syncClock(), null);
+    assert.equal(sender.getClockOffset(), null);
+  });
+});
