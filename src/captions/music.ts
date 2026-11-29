@@ -1,5 +1,5 @@
 /**
- * Optional music caption ("[Musiikkia]"), off by default.
+ * Music caption ("[Musiikkia]"), on by default (switch off with PUT /api/v1/captions/music).
  * pigateway forwards pivoice's music label as `sound.music` start/end. A start is sent as a caption only
  * after it has held for `minSeconds` (an `end` before that cancels it). The caption is stamped with the
  * same formula as speech: at + PITUBE_DELAY_MS + offset. Nothing is sent on end; the next spoken caption
