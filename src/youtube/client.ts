@@ -4,6 +4,7 @@
 
 import { YouTubeAuth } from "./auth.js";
 import type {
+  VideoListResponse,
   LiveBroadcastListResponse,
   LiveBroadcastResource,
   LiveStreamListResponse,
@@ -238,6 +239,39 @@ export class YouTubeClient {
       const text = await response.text().catch(() => "");
       throw new Error(`YouTube thumbnail upload failed [${response.status}]: ${text.slice(0, 300)}`);
     }
+  }
+
+  /**
+   * Set the language of a broadcast's video: snippet.defaultLanguage (metadata) and
+   * snippet.defaultAudioLanguage (audio). videos.update replaces the snippet, so the current
+   * title, description, tags and category are read and sent back unchanged.
+   */
+  async setVideoLanguage(
+    videoId: string,
+    languages: { defaultLanguage: string; defaultAudioLanguage: string }
+  ): Promise<void> {
+    const current = await this.request<VideoListResponse>(
+      `/videos?part=snippet&id=${encodeURIComponent(videoId)}`
+    );
+    const item = current.items?.[0];
+    if (!item?.snippet) throw new Error(`Video not found: ${videoId}`);
+    if (!item.snippet.categoryId) throw new Error(`Video has no category: ${videoId}`);
+    const body = {
+      id: videoId,
+      snippet: {
+        title: item.snippet.title,
+        description: item.snippet.description ?? "",
+        tags: item.snippet.tags,
+        categoryId: item.snippet.categoryId,
+        defaultLanguage: languages.defaultLanguage,
+        defaultAudioLanguage: languages.defaultAudioLanguage,
+      },
+    };
+    await this.request<VideoListResponse>(`/videos?part=snippet`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
   }
 
   /**

@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyPluginAsync } from "fastify";
 import type { LifecycleCoordinator } from "./lifecycle/coordinator.js";
 import type { GatewaySSEClient } from "./gateway/client.js";
 import type { AdHocBroadcastInput } from "./types.js";
+import { isLanguageTag } from "./youtube/language.js";
 import type { EventBus } from "./events.js";
 import type { YouTubeAuth } from "./youtube/auth.js";
 
@@ -228,9 +229,12 @@ export function registerRoutes(
   app.post<{ Body: AdHocBroadcastInput }>(
     "/api/v1/broadcasts/create",
     async (request, reply) => {
-      const { title, privacy, description, scheduledStartTime } = request.body || {};
+      const { title, privacy, description, scheduledStartTime, language } = request.body || {};
       if (!title || typeof title !== "string" || !title.trim()) {
         return reply.code(400).send({ error: "title is required" });
+      }
+      if (language !== undefined && !isLanguageTag(language)) {
+        return reply.code(400).send({ error: "language must be a language tag such as fi or sv" });
       }
 
       try {
@@ -239,6 +243,7 @@ export function registerRoutes(
           privacy,
           description,
           scheduledStartTime,
+          ...(language !== undefined ? { language } : {}),
         });
         return reply.code(201).send(created);
       } catch (err: unknown) {
@@ -271,6 +276,25 @@ export function registerRoutes(
       return reply.code(400).send({ error: errorMessage(err) });
     }
   });
+
+  // Language of the video: metadata (defaultLanguage) and audio (defaultAudioLanguage; default the same)
+  app.post<{ Body: { language?: string; audioLanguage?: string; broadcastId?: string } | undefined }>(
+    "/api/v1/broadcasts/language",
+    async (request, reply) => {
+      const b = request.body ?? {};
+      if (!isLanguageTag(b.language)) {
+        return reply.code(400).send({ error: "language must be a language tag such as fi or sv" });
+      }
+      if (b.audioLanguage !== undefined && !isLanguageTag(b.audioLanguage)) {
+        return reply.code(400).send({ error: "audioLanguage must be a language tag such as fi or sv" });
+      }
+      try {
+        return reply.code(200).send(await coordinator.setLanguage(b.language, b.audioLanguage, b.broadcastId?.trim() || undefined));
+      } catch (err: unknown) {
+        return reply.code(400).send({ error: errorMessage(err) });
+      }
+    }
+  );
 
   // Edit title, description, scheduled start or privacy (selected broadcast: use its id)
   app.patch<{

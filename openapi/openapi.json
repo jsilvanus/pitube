@@ -254,6 +254,11 @@
                   },
                   "autoSelect": {
                     "type": "boolean"
+                  },
+                  "language": {
+                    "type": "string",
+                    "example": "fi",
+                    "description": "BCP-47 tag; default PITUBE_BROADCAST_LANGUAGE (fi)"
                   }
                 }
               }
@@ -262,6 +267,46 @@
         },
         "responses": {
           "201": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error {error: string}"
+          }
+        }
+      }
+    },
+    "/api/v1/broadcasts/language": {
+      "post": {
+        "operationId": "broadcasts-language",
+        "summary": "Set the video's language (metadata) and audio language (default: the same) of the selected or given broadcast",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "language"
+                ],
+                "properties": {
+                  "language": {
+                    "type": "string",
+                    "example": "fi"
+                  },
+                  "audioLanguage": {
+                    "type": "string",
+                    "example": "fi"
+                  },
+                  "broadcastId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
             "description": "OK"
           },
           "default": {

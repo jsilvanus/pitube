@@ -49,6 +49,7 @@ Set via environment variables or a `.env` file (see `.env.example`):
 | `PITUBE_ENV_FILE` | Env file that receives `YOUTUBE_REFRESH_TOKEN` after consent | `.env` |
 | `YOUTUBE_STREAM_KEY` | Optional fallback stream key | *(none)* |
 | `PITUBE_STREAM_ID` | liveStream id to bind to every broadcast (list with `GET /api/v1/streams`). Without it: the stream already bound, else the first on the channel, else one is created | *(none)* |
+| `PITUBE_BROADCAST_LANGUAGE` | Language tag (BCP-47, e.g. `fi`, `sv`) set on each new broadcast's video: its metadata language and its audio language. Empty disables it; an invalid value falls back to `fi` | `fi` |
 | `PITUBE_STATE_FILE` | Keeps the caption sequence number and active broadcast id over a restart (never the stream key). Empty disables | `./pitube-state.json` |
 | `PITUBE_ENCODER_URL` | piencoder base URL for `POST /api/v1/ingest/apply` (unset disables) | *(none)* |
 | `PITUBE_ENCODER_TOKEN` / `PITUBE_ENCODER_UNIT` / `PITUBE_ENCODER_CHANNEL` | piencoder bearer token, encoder unit and channel (1 or 2) | *(none)* / `1` / `1` |
@@ -67,7 +68,8 @@ Set via environment variables or a `.env` file (see `.env.example`):
 - `POST /api/v1/mode` — Set coordinator mode (`{ "mode": "off" | "on_staging" | "on_live" | "auto" }`). `off` stops broadcast, `on_staging` enters testing mode (captions muted), `on_live` starts live stream and captions, `auto` follows external YouTube broadcast actions.
 - `GET /api/v1/broadcasts?status=upcoming|active|completed|all` — List broadcasts on the YouTube channel (default `upcoming`).
 - `POST /api/v1/broadcasts/select` — Select target broadcast (`{ "broadcastId": "<id>" | "auto" }`). `auto` only accepts a broadcast within 60 minutes of now. Stream health is polled from selection on.
-- `POST /api/v1/broadcasts/create` — Create a broadcast (`{ "title": "...", "privacy": "unlisted"(default)|"public"|"private", "autoSelect": true }`).
+- `POST /api/v1/broadcasts/create` — Create a broadcast (`{ "title": "...", "privacy": "unlisted"(default)|"public"|"private", "autoSelect": true, "language"? }`). The video gets `PITUBE_BROADCAST_LANGUAGE` (default `fi`) as its language; if YouTube refuses that second call the broadcast is still created and the response has a `warning`.
+- `POST /api/v1/broadcasts/language` — Set the video language of the selected (or given) broadcast (`{ "language": "fi", "audioLanguage"?: "fi", "broadcastId"? }`). `language` is the metadata language (`snippet.defaultLanguage`), `audioLanguage` the spoken language (`defaultAudioLanguage`, defaults to `language`). Returns `{ id, language, audioLanguage }`.
 - `POST /api/v1/broadcasts/start` — Refuses until the stream receives data. Goes ready → testing (waits for YouTube) → live and starts captions. `{ "to": "testing" }` stops at testing.
 - `POST /api/v1/broadcasts/stop` — Complete the broadcast and stop captions. A failed transition is an error and keeps the selection.
 - `PATCH /api/v1/broadcasts/:id` — Change `title`, `description`, `scheduledStartTime` or `privacy`.

@@ -26,6 +26,13 @@ export interface BroadcastSummary {
   monitorStream?: boolean;
 }
 
+/** Result of setting a video's language (snippet.defaultLanguage / defaultAudioLanguage). */
+export interface BroadcastLanguage {
+  id: string;
+  language: string;
+  audioLanguage: string;
+}
+
 /** A YouTube liveStream (ingest). Never carries the stream key or ingestion URL. */
 export interface StreamSummary {
   id: string;
@@ -44,6 +51,8 @@ export interface AdHocBroadcastInput {
   scheduledStartTime?: string;
   /** Select the new broadcast right away (default true). */
   autoSelect?: boolean;
+  /** Language tag for the video; default PITUBE_BROADCAST_LANGUAGE (fi). */
+  language?: string;
 }
 
 /** Transcript payload received from pigateway SSE */

@@ -2,6 +2,8 @@
  * Configuration loader for pitube.
  */
 
+import { broadcastLanguageFromEnv } from "./youtube/language.js";
+
 export interface PitubeConfig {
   port: number;
   host: string;
@@ -20,6 +22,8 @@ export interface PitubeConfig {
   stateFile: string | null;
   /** Ending a broadcast needs a confirmToken from POST /broadcasts/stop/request (PITUBE_REQUIRE_STOP_CONFIRM=1). */
   requireStopConfirm: boolean;
+  /** Language tag set on every broadcast's video when created (PITUBE_BROADCAST_LANGUAGE; default "fi", null disables). */
+  broadcastLanguage: string | null;
   /** Interval of the sign-in check (default 24 h; 0 disables). */
   authCheckIntervalMs: number;
   /** piencoder base URL for pushing the RTMP target (PITUBE_ENCODER_URL; unset disables). */
@@ -66,6 +70,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PitubeConfig {
   const streamId = env.PITUBE_STREAM_ID?.trim() || null;
   const stateFile = env.PITUBE_STATE_FILE === undefined ? "./pitube-state.json" : env.PITUBE_STATE_FILE.trim() || null;
   const requireStopConfirm = /^(1|true|yes)$/i.test(env.PITUBE_REQUIRE_STOP_CONFIRM ?? "");
+  const broadcastLanguage = broadcastLanguageFromEnv(env.PITUBE_BROADCAST_LANGUAGE);
   const authCheckParsed = parseInt(env.PITUBE_AUTH_CHECK_MS || "86400000", 10);
   const authCheckIntervalMs = Number.isFinite(authCheckParsed) && authCheckParsed >= 0 ? authCheckParsed : 86_400_000;
   const encoderUrl = env.PITUBE_ENCODER_URL?.trim() || null;
@@ -93,6 +98,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PitubeConfig {
     streamId,
     stateFile,
     requireStopConfirm,
+    broadcastLanguage,
     authCheckIntervalMs,
     encoderUrl,
     encoderToken,

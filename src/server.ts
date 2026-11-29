@@ -64,6 +64,7 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     streamId: config.streamId,
     events,
     requireStopConfirm: config.requireStopConfirm,
+    broadcastLanguage: config.broadcastLanguage,
     stateStore: new StateStore(config.stateFile),
     ...(config.encoderUrl
       ? {

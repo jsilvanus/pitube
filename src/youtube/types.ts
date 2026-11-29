@@ -48,6 +48,26 @@ export interface LiveBroadcastListResponse {
   nextPageToken?: string;
 }
 
+export interface VideoSnippet {
+  title: string;
+  description?: string;
+  tags?: string[];
+  categoryId?: string;
+  defaultLanguage?: string;
+  defaultAudioLanguage?: string;
+}
+
+export interface VideoResource {
+  kind: "youtube#video";
+  id: string;
+  snippet?: VideoSnippet;
+}
+
+export interface VideoListResponse {
+  kind: "youtube#videoListResponse";
+  items?: VideoResource[];
+}
+
 export interface LiveStreamCdn {
   ingestionType?: string;
   ingestionInfo?: {
