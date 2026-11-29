@@ -65,6 +65,15 @@ export interface GatewayTranscriptEvent {
   startedAt: number;
   endedAt: number;
   source: string;
+  /** Auditor's own sequence number for this utterance (pigateway, additive; absent on older gateways). */
+  auditorSeq?: number | null;
+}
+
+/** pigateway `sound.music` event: the music detector changed state. `at` is pivoice's capture clock (ms). */
+export interface GatewaySoundMusicEvent {
+  state: "start" | "end";
+  at: number;
+  confidence?: number;
 }
 
 /** Status record sent to pigateway PUT /api/v1/youtube/status */
@@ -83,6 +92,8 @@ export interface CaptionStats {
   dropped: number;
   lastSentAt: number | null;
   lastError: string | null;
+  /** Runtime offset added to caption stamps (ms). */
+  offsetMs?: number;
 }
 
 export interface PitubeStatus {

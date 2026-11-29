@@ -614,6 +614,186 @@
           }
         }
       }
+    },
+    "/api/v1/logging": {
+      "get": {
+        "operationId": "logging-get",
+        "summary": "Timing log state: timing on/off, until (auto-off time), dropped and record counters. Records never hold caption text",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error {error: string}"
+          }
+        }
+      },
+      "put": {
+        "operationId": "logging-set",
+        "summary": "Switch the timing log on (ttlMinutes 1-1440, default 240; then it switches itself off) or off",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "timing"
+                ],
+                "properties": {
+                  "timing": {
+                    "type": "boolean"
+                  },
+                  "ttlMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error {error: string}"
+          }
+        }
+      }
+    },
+    "/api/v1/logging/timing": {
+      "get": {
+        "operationId": "logging-timing",
+        "summary": "Timing records since an epoch-ms time, oldest first (limit 1-1000, newest kept)",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error {error: string}"
+          }
+        }
+      }
+    },
+    "/api/v1/captions/offset": {
+      "get": {
+        "operationId": "captions-offset-get",
+        "summary": "Runtime caption offset in ms added to every caption stamp (default 0)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error {error: string}"
+          }
+        }
+      },
+      "put": {
+        "operationId": "captions-offset-set",
+        "summary": "Set the runtime caption offset (integer -60000..60000). Applies to the next caption; kept across restarts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "offsetMs"
+                ],
+                "properties": {
+                  "offsetMs": {
+                    "type": "integer",
+                    "minimum": -60000,
+                    "maximum": 60000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error {error: string}"
+          }
+        }
+      }
+    },
+    "/api/v1/captions/music": {
+      "get": {
+        "operationId": "captions-music-get",
+        "summary": "Music caption settings: enabled (default false), text, minSeconds, repeatSeconds",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error {error: string}"
+          }
+        }
+      },
+      "put": {
+        "operationId": "captions-music-set",
+        "summary": "Set the music caption: enabled, text (1-40 chars), minSeconds (1-60), repeatSeconds (0 or 15-300)",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "minSeconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 60
+                  },
+                  "repeatSeconds": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error {error: string}"
+          }
+        }
+      }
     }
   }
 }

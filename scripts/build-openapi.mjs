@@ -46,6 +46,17 @@ const ops = [
     status: 201, body: body({ type: "object", properties: { title: { type: "string" } } }, false) }],
   ["post", "/api/v1/ingest/apply", "ingest-apply", "Push the selected broadcast's RTMP target to piencoder (needs PITUBE_ENCODER_URL)", {
     body: body({ type: "object", properties: { unit: { type: "integer" }, channel: { type: "integer", enum: [1, 2] } } }, false) }],
+  ["get", "/api/v1/logging", "logging-get", "Timing log state: timing on/off, until (auto-off time), dropped and record counters. Records never hold caption text", {}],
+  ["put", "/api/v1/logging", "logging-set", "Switch the timing log on (ttlMinutes 1-1440, default 240; then it switches itself off) or off", {
+    body: body({ type: "object", required: ["timing"], properties: { timing: { type: "boolean" }, ttlMinutes: { type: "integer", minimum: 1, maximum: 1440 } } }) }],
+  ["get", "/api/v1/logging/timing", "logging-timing", "Timing records since an epoch-ms time, oldest first (limit 1-1000, newest kept)", {
+    query: [{ name: "since", in: "query", schema: { type: "number" } }, { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 1000 } }] }],
+  ["get", "/api/v1/captions/offset", "captions-offset-get", "Runtime caption offset in ms added to every caption stamp (default 0)", {}],
+  ["put", "/api/v1/captions/offset", "captions-offset-set", "Set the runtime caption offset (integer -60000..60000). Applies to the next caption; kept across restarts", {
+    body: body({ type: "object", required: ["offsetMs"], properties: { offsetMs: { type: "integer", minimum: -60000, maximum: 60000 } } }) }],
+  ["get", "/api/v1/captions/music", "captions-music-get", "Music caption settings: enabled (default false), text, minSeconds, repeatSeconds", {}],
+  ["put", "/api/v1/captions/music", "captions-music-set", "Set the music caption: enabled, text (1-40 chars), minSeconds (1-60), repeatSeconds (0 or 15-300)", {
+    body: body({ type: "object", properties: { enabled: { type: "boolean" }, text: { type: "string", maxLength: 40 }, minSeconds: { type: "integer", minimum: 1, maximum: 60 }, repeatSeconds: { type: "integer" } } }, false) }],
 ];
 
 const paths = {};

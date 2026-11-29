@@ -2,12 +2,13 @@
  * SSE client connecting to pigateway's event bus (/api/v1/events).
  */
 
-import type { GatewayTranscriptEvent } from "../types.js";
+import type { GatewayTranscriptEvent, GatewaySoundMusicEvent } from "../types.js";
 
 export interface GatewaySSEClientOptions {
   gatewayUrl: string;
   gatewayToken?: string | null;
   onTranscript?: (event: GatewayTranscriptEvent) => void;
+  onSoundMusic?: (event: GatewaySoundMusicEvent) => void;
   onActivity?: (state: string) => void;
   onConnectionChange?: (connected: boolean, epoch: string | null) => void;
   fetchFn?: typeof fetch;
@@ -19,6 +20,7 @@ export class GatewaySSEClient {
   private readonly fetchFn: typeof fetch;
 
   private onTranscript?: (event: GatewayTranscriptEvent) => void;
+  private onSoundMusic?: (event: GatewaySoundMusicEvent) => void;
   private onActivity?: (state: string) => void;
   private onConnectionChange?: (connected: boolean, epoch: string | null) => void;
 
@@ -37,6 +39,7 @@ export class GatewaySSEClient {
     this.gatewayToken = options.gatewayToken;
     this.fetchFn = options.fetchFn || globalThis.fetch;
     this.onTranscript = options.onTranscript;
+    this.onSoundMusic = options.onSoundMusic;
     this.onActivity = options.onActivity;
     this.onConnectionChange = options.onConnectionChange;
   }
@@ -75,7 +78,7 @@ export class GatewaySSEClient {
     if (this.isStopped) return;
 
     this.abortController = new AbortController();
-    const url = `${this.gatewayUrl}/api/v1/events?types=transcript,pivoice-activity`;
+    const url = `${this.gatewayUrl}/api/v1/events?types=transcript,pivoice-activity,sound.music`;
     const headers: Record<string, string> = {
       Accept: "text/event-stream",
     };
@@ -183,6 +186,8 @@ export class GatewaySSEClient {
       const data = dataStr ? JSON.parse(dataStr) : null;
       if (event === "transcript" && data) {
         this.onTranscript?.(data as GatewayTranscriptEvent);
+      } else if (event === "sound.music" && data?.state) {
+        this.onSoundMusic?.(data as GatewaySoundMusicEvent);
       } else if (event === "pivoice-activity" && data?.state) {
         this.onActivity?.(String(data.state));
       } else if (event === "ready" && data) {
