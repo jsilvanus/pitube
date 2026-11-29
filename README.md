@@ -54,7 +54,7 @@ Set via environment variables or a `.env` file (see `.env.example`):
 | `PITUBE_ENCODER_TOKEN` / `PITUBE_ENCODER_UNIT` / `PITUBE_ENCODER_CHANNEL` | piencoder bearer token, encoder unit and channel (1 or 2) | *(none)* / `1` / `1` |
 | `PITUBE_REQUIRE_STOP_CONFIRM` | `1` makes ending a broadcast two steps: `POST /broadcasts/stop/request` returns a `confirmToken`, then `POST /broadcasts/stop {confirmToken}`. Off until picontrol and picontrol-mcp send the token. | off |
 | `PITUBE_AUTH_CHECK_MS` | Interval of the sign-in check (0 disables) | `86400000` (24 h) |
-| `PITUBE_DELAY_MS` | Video delay compensation for captions | `30000` (30 s, YouTube guidance) |
+| `PITUBE_DELAY_MS` | Caption time offset on our side. **Keep at `0`.** The 30 s delay is only on YouTube's side (monitor stream delay). See "Caption timing" below | `0` |
 | `PITUBE_STALE_CAPTION_MS`| Max age before dropping stale transcripts | `90000` (90 s) |
 
 ---
@@ -115,3 +115,11 @@ pitube can fetch `YOUTUBE_REFRESH_TOKEN` itself. It needs `YOUTUBE_CLIENT_ID` an
 4. The token is written to `PITUBE_ENV_FILE` (mode 600). Under systemd, set `PITUBE_ENV_FILE` to the unit's `EnvironmentFile` (on kirkonpi `/home/pi/apps/pitube.env`); the default `./.env` is a file the service never loads as `YOUTUBE_REFRESH_TOKEN=...`. It is never logged or shown. Restart pitube to use it.
 
 `pitube auth youtube` (`pnpm run pitube -- auth youtube`) prints these steps and the URL for the current settings. No broadcast is created or started. Not verified against real Google.
+
+## Caption timing (do not set a delay on our side)
+
+- Video goes straight to YouTube in real time. Captions are real time too, but they arrive later, because speech-to-text takes time.
+- Captions are sent with their correct timestamps once transcription finishes.
+- The 30 s delay exists only on YouTube's side (broadcast monitor stream delay, `broadcastStreamDelayMs = 30000`). YouTube uses it to align the video with the captions that arrive late.
+- Therefore `PITUBE_DELAY_MS` must stay `0` (the default for production). Setting it to 30000 would shift captions a second time and make them early.
+- Decided 2026-11-29 for the Sunday service. Do not change without re-checking this section.
