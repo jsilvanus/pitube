@@ -38,7 +38,7 @@ export interface PitubeConfig {
   /** Env file that receives YOUTUBE_REFRESH_TOKEN after consent (default ./.env). */
   envFile: string;
 
-  /** Delay in milliseconds to align caption timestamps with live video delay (default: 30000) */
+  /** Delay in milliseconds added to caption timestamps on our side (default: 0; the 30 s delay is on YouTube's side). */
   youtubeDelayMs: number;
 
   /** Stale threshold in ms before transcripts are discarded (default: 90000) */
@@ -78,7 +78,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PitubeConfig {
   const encoderUnit = Math.max(1, parseInt(env.PITUBE_ENCODER_UNIT || "1", 10) || 1);
   const encoderChannel = env.PITUBE_ENCODER_CHANNEL === "2" ? 2 : 1;
 
-  const youtubeDelayMs = parseInt(env.PITUBE_DELAY_MS || "30000", 10);
+  const youtubeDelayMs = parseInt(env.PITUBE_DELAY_MS || "0", 10);
   const staleCaptionMs = parseInt(env.PITUBE_STALE_CAPTION_MS || "90000", 10);
   const captionBaseUrl = env.PITUBE_CAPTION_BASE_URL || "http://upload.youtube.com/closedcaption";
 
@@ -106,7 +106,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PitubeConfig {
     encoderChannel,
     oauthRedirectUri: env.PITUBE_OAUTH_REDIRECT_URI?.trim() || `http://localhost:${port}/oauth/callback`,
     envFile: env.PITUBE_ENV_FILE?.trim() || ".env",
-    youtubeDelayMs: Number.isFinite(youtubeDelayMs) && youtubeDelayMs >= 0 ? youtubeDelayMs : 30000,
+    youtubeDelayMs: Number.isFinite(youtubeDelayMs) && youtubeDelayMs >= 0 ? youtubeDelayMs : 0,
     staleCaptionMs: Number.isFinite(staleCaptionMs) && staleCaptionMs > 0 ? staleCaptionMs : 90000,
     captionBaseUrl,
     statusIntervalMs: Number.isFinite(statusIntervalMs) && statusIntervalMs >= 1000 ? statusIntervalMs : 5000,

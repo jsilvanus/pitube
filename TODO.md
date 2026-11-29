@@ -121,7 +121,7 @@ These routes are exposed by `pitube` (and reverse-proxied or routed by `pigatewa
   - `YOUTUBE_CLIENT_ID`
   - `YOUTUBE_CLIENT_SECRET`
   - `YOUTUBE_REFRESH_TOKEN`
-  - `PITUBE_DELAY_MS` (default: 30000 — 30 s fixed sync delay per YouTube guidance for live captioning)
+  - `PITUBE_DELAY_MS` (default: 0 — keep 0; the 30 s delay is on YouTube's side only)
   - `PITUBE_STALE_CAPTION_MS` (default: 90000 — allows for 30 s delay buffer plus grace period)
 
 ### Phase 2: YouTube API Client & Authentication
