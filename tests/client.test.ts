@@ -74,8 +74,8 @@ describe("YouTubeClient", () => {
     assert.equal(created.title, "Ad-hoc Messu");
     assert.equal(created.privacy, "unlisted");
     assert.equal(sentBody.contentDetails.enableClosedCaptions, true);
-    assert.equal(sentBody.contentDetails.closedCaptionsType, "httpPost");
-    assert.equal(sentBody.contentDetails.latencyPreference, "lowLatency");
+    assert.equal(sentBody.contentDetails.closedCaptionsType, "closedCaptionsHttpPost");
+    assert.equal(sentBody.contentDetails.latencyPreference, "low");
     assert.equal(sentBody.contentDetails.enableEmbed, true);
   });
 
@@ -96,5 +96,56 @@ describe("YouTubeClient", () => {
     const client = new YouTubeClient({ fetchFn: fakeFetch });
     const res = await client.transitionBroadcast("bc_123", "live");
     assert.equal(res.status, "live");
+  });
+});
+
+describe("YouTubeClient video language", () => {
+  it("reads the video snippet and writes the language back with the rest of the snippet", async () => {
+    const calls: Array<{ method: string; url: string; body?: any }> = [];
+    const fakeFetch: typeof fetch = async (url, init) => {
+      const method = init?.method ?? "GET";
+      calls.push({ method, url: String(url), body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (method === "GET") {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: "vid_1",
+                snippet: { title: "Messu", description: "Kuvaus", tags: ["messu"], categoryId: "29", publishedAt: "2026-11-29T00:00:00Z" },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+
+    const client = new YouTubeClient({ fetchFn: fakeFetch, apiBase: "https://example.test/youtube/v3" });
+    await client.setVideoLanguage("vid_1", { defaultLanguage: "fi", defaultAudioLanguage: "fi" });
+
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0]!.method, "GET");
+    assert.match(calls[0]!.url, /\/videos\?part=snippet&id=vid_1$/);
+    assert.equal(calls[1]!.method, "PUT");
+    assert.match(calls[1]!.url, /\/videos\?part=snippet$/);
+    assert.deepEqual(calls[1]!.body, {
+      id: "vid_1",
+      snippet: {
+        title: "Messu",
+        description: "Kuvaus",
+        tags: ["messu"],
+        categoryId: "29",
+        defaultLanguage: "fi",
+        defaultAudioLanguage: "fi",
+      },
+    });
+  });
+
+  it("fails when the video is not found", async () => {
+    const fakeFetch: typeof fetch = async () =>
+      new Response(JSON.stringify({ items: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    const client = new YouTubeClient({ fetchFn: fakeFetch });
+    await assert.rejects(() => client.setVideoLanguage("missing", { defaultLanguage: "fi", defaultAudioLanguage: "fi" }), /Video not found/);
   });
 });

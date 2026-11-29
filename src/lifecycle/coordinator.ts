@@ -11,6 +11,7 @@ import type { StateStore } from "../state.js";
 import type { EncoderClient } from "../encoder/client.js";
 import type { LiveStreamResource } from "../youtube/types.js";
 import type {
+  BroadcastLanguage,
   BroadcastPrivacy,
   StreamSummary,
   AdHocBroadcastInput,
@@ -37,6 +38,8 @@ export interface LifecycleCoordinatorOptions {
   /** Ending needs a confirmToken from stopRequest() (PITUBE_REQUIRE_STOP_CONFIRM). */
   requireStopConfirm?: boolean;
   confirmTtlMs?: number;
+  /** Language tag set on each new broadcast's video (null: leave YouTube's default). */
+  broadcastLanguage?: string | null;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   /** How long to wait for YouTube to report the testing state (default 90 s). */
@@ -64,6 +67,7 @@ export class LifecycleCoordinator {
   private ingestAddress: string | null = null;
   private readonly events?: EventBus;
   private readonly requireStopConfirm: boolean;
+  private readonly broadcastLanguage: string | null;
   private readonly confirmTtlMs: number;
   private stopToken: { token: string; broadcastId: string; expiresAt: number } | null = null;
   private lastSnapshot = { level: "idle" as StatusLevel, mode: "auto" as CoordinatorMode, broadcastId: null as string | null, state: "idle" as string, health: "unknown" as string };
@@ -92,6 +96,7 @@ export class LifecycleCoordinator {
     this.pollMs = options.pollMs ?? 2_000;
     this.events = options.events;
     this.requireStopConfirm = options.requireStopConfirm ?? false;
+    this.broadcastLanguage = options.broadcastLanguage ?? null;
     this.confirmTtlMs = options.confirmTtlMs ?? 60_000;
     this.mode = options.initialMode ?? "auto";
     this.autoPollMs = options.autoPollMs ?? 15_000;
@@ -441,7 +446,7 @@ export class LifecycleCoordinator {
   /**
    * Create an ad-hoc live broadcast and select it immediately.
    */
-  async createAdHocBroadcast(input: AdHocBroadcastInput): Promise<BroadcastSummary> {
+  async createAdHocBroadcast(input: AdHocBroadcastInput): Promise<BroadcastSummary & { warning?: string }> {
     if (!this.client) {
       const mock: BroadcastSummary = {
         id: `adhoc_${Date.now()}`,
@@ -463,8 +468,19 @@ export class LifecycleCoordinator {
       scheduledStartTime: input.scheduledStartTime,
     });
 
+    // The language is a second call on the video. A failure keeps the broadcast and is reported in `warning`.
+    const language = input.language ?? this.broadcastLanguage;
+    let warning: string | undefined;
+    if (language) {
+      try {
+        await this.client.setVideoLanguage(created.id, { defaultLanguage: language, defaultAudioLanguage: language });
+      } catch (err: unknown) {
+        warning = `broadcast created, but its language was not set: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+
     if (input.autoSelect === false) {
-      return created;
+      return warning ? { ...created, warning } : created;
     }
 
     this.adopt(created);
@@ -473,7 +489,17 @@ export class LifecycleCoordinator {
     this.afterAdopt(created);
     this.emitChanges();
 
-    return created;
+    return warning ? { ...created, warning } : created;
+  }
+
+  /** Set the language of a broadcast's video (metadata language and audio language; audio defaults to the language). */
+  async setLanguage(language: string, audioLanguage: string | undefined, broadcastId?: string): Promise<BroadcastLanguage> {
+    const id = broadcastId || this.selectedBroadcast?.id;
+    if (!id) throw new Error("No broadcast selected");
+    if (!this.client) throw new Error("YouTube is not configured");
+    const audio = audioLanguage ?? language;
+    await this.client.setVideoLanguage(id, { defaultLanguage: language, defaultAudioLanguage: audio });
+    return { id, language, audioLanguage: audio };
   }
 
   /**

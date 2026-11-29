@@ -24,7 +24,9 @@ const ops = [
   ["post", "/api/v1/broadcasts/create", "broadcasts-create", "Create a broadcast (default unlisted) and select it", {
     status: 201,
     body: body({ type: "object", required: ["title"], properties: {
-      title: { type: "string" }, description: { type: "string" }, privacy, scheduledStartTime: { type: "string", format: "date-time" }, autoSelect: { type: "boolean" } } }) }],
+      title: { type: "string" }, description: { type: "string" }, privacy, scheduledStartTime: { type: "string", format: "date-time" }, autoSelect: { type: "boolean" }, language: { type: "string", example: "fi", description: "BCP-47 tag; default PITUBE_BROADCAST_LANGUAGE (fi)" } } }) }],
+  ["post", "/api/v1/broadcasts/language", "broadcasts-language", "Set the video's language (metadata) and audio language (default: the same) of the selected or given broadcast", {
+    body: body({ type: "object", required: ["language"], properties: { language: { type: "string", example: "fi" }, audioLanguage: { type: "string", example: "fi" }, broadcastId: { type: "string" } } }) }],
   ["patch", "/api/v1/broadcasts/{id}", "broadcasts-update", "Change title, description, scheduled start or privacy", {
     params: [idParam],
     body: body({ type: "object", properties: { title: { type: "string" }, description: { type: "string" }, scheduledStartTime: { type: "string", format: "date-time" }, privacy } }) }],
