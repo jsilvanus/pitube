@@ -15,6 +15,9 @@ import { StateStore } from "./state.js";
 import { EncoderClient } from "./encoder/client.js";
 import { registerRoutes } from "./routes.js";
 import { registerYouTubeOAuthRoutes } from "./youtube/oauth.js";
+import { TimingLog } from "./timing-log.js";
+import { CaptionSettingsHolder, defaultCaptionSettings, type CaptionSettings } from "./captions/settings.js";
+import { MusicCaptioner } from "./captions/music.js";
 
 export interface PitubeApp {
   server: FastifyInstance;
@@ -22,6 +25,9 @@ export interface PitubeApp {
   captionPipeline: CaptionPipeline;
   gatewayClient: GatewaySSEClient;
   statusReporter: GatewayStatusReporter;
+  timing: TimingLog;
+  captionSettings: CaptionSettingsHolder;
+  musicCaptioner: MusicCaptioner;
   start: () => Promise<void>;
   stop: () => Promise<void>;
 }
@@ -49,13 +55,33 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     ytAuth.onHealthChange = (health) => events.publish("auth.health", { ...health });
   }
 
-  // 2. Caption Pipeline
+  // 2. Timing log and runtime caption settings (offset, music caption), both kept in the state file
+  const timing = new TimingLog({ app: "pitube", enabled: config.timingLog });
+  const stateStore = new StateStore(config.stateFile);
+  const saved = stateStore.loadSettings() ?? {};
+  const defaults = defaultCaptionSettings();
+  const captionSettings = new CaptionSettingsHolder(
+    {
+      offsetMs: saved.offsetMs ?? defaults.offsetMs,
+      music: { ...defaults.music, ...(saved.music ?? {}) },
+    },
+    (settings: CaptionSettings) => stateStore.saveSettings(settings)
+  );
+
+  // 3. Caption Pipeline
   const captionPipeline = new CaptionPipeline({
     youtubeDelayMs: config.youtubeDelayMs,
     staleCaptionMs: config.staleCaptionMs,
+    settings: captionSettings,
+    timing,
+  });
+  const musicCaptioner = new MusicCaptioner({
+    settings: () => captionSettings.get().music,
+    stampFor: (at) => captionPipeline.stampFor(at),
+    send: (text, stampMs, meta) => captionPipeline.sendCaption(text, stampMs, meta),
   });
 
-  // 3. Lifecycle Coordinator
+  // 4. Lifecycle Coordinator
   const coordinator = new LifecycleCoordinator({
     client: ytClient,
     captionPipeline,
@@ -65,7 +91,7 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     events,
     requireStopConfirm: config.requireStopConfirm,
     broadcastLanguage: config.broadcastLanguage,
-    stateStore: new StateStore(config.stateFile),
+    stateStore,
     ...(config.encoderUrl
       ? {
           encoder: new EncoderClient({
@@ -78,19 +104,23 @@ export function buildApp(config: PitubeConfig): PitubeApp {
       : {}),
   });
 
-  // 4. Gateway SSE Client
+  // 5. Gateway SSE Client
   const gatewayClient = new GatewaySSEClient({
     gatewayUrl: config.gatewayUrl,
     gatewayToken: config.gatewayToken,
     onTranscript: (event) => {
       captionPipeline.handleTranscript(event).catch(() => {});
     },
+    onSoundMusic: (event) => {
+      timing.record("sound_music", { state: event.state, at: event.at, confidence: event.confidence ?? null });
+      musicCaptioner.onEvent(event);
+    },
     onActivity: (activityState) => {
       // Future: auto-lifecycle trigger if enabled
     },
   });
 
-  // 5. Gateway Status Reporter
+  // 6. Gateway Status Reporter
   const statusReporter = new GatewayStatusReporter({
     gatewayUrl: config.gatewayUrl,
     gatewayToken: config.gatewayToken,
@@ -113,13 +143,15 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     },
   });
 
-  // 6. Routes
+  // 7. Routes
   registerRoutes(server, {
     coordinator,
     gatewayClient,
     apiKey: config.apiKey,
     events,
     auth: ytAuth,
+    timing,
+    captionSettings,
   });
   registerYouTubeOAuthRoutes(server, {
     clientId: config.youtubeClientId,
@@ -149,6 +181,7 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     if (authTimer) clearInterval(authTimer);
     statusReporter.stop();
     gatewayClient.stop();
+    musicCaptioner.stop();
     coordinator.stop();
     await server.close();
   };
@@ -159,6 +192,9 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     captionPipeline,
     gatewayClient,
     statusReporter,
+    timing,
+    captionSettings,
+    musicCaptioner,
     start,
     stop,
   };

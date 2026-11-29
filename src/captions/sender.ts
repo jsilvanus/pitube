@@ -15,8 +15,22 @@ export interface LiveCaptionSenderOptions {
   onSequence?: (nextSequence: number) => void;
 }
 
+/** Details of the last send, for the timing log. bodyTimestamp is the exact string in the POST body. */
+export interface SendDetails {
+  ytSeq: number;
+  bodyTimestamp: string;
+  statusCode: number | null;
+  serverTimestamp: string | null;
+  postSentAt: number;
+  postAnsweredAt: number;
+  ok: boolean;
+  error: string | null;
+}
+
 export class LiveCaptionSender {
   private readonly streamKey: string;
+  /** Details of the most recent send (null before the first one). */
+  lastSend: SendDetails | null = null;
   private readonly sender: InstanceType<typeof YoutubeLiveCaptionSender>;
   private readonly onSequence?: (nextSequence: number) => void;
   private isStarted = false;
@@ -92,6 +106,8 @@ export class LiveCaptionSender {
 
   /**
    * Send a caption line with an absolute epoch timestamp in milliseconds.
+   * The timestamp is formatted here as UTC `YYYY-MM-DDTHH:MM:SS.mmm` (no `Z`); lcyt passes it through
+   * unchanged, so `lastSend.bodyTimestamp` is the string that goes into the POST body.
    */
   async send(text: string, timestampMs: number): Promise<boolean> {
     if (!this.isStarted) {
@@ -99,18 +115,42 @@ export class LiveCaptionSender {
       return false;
     }
 
+    const bodyTimestamp = new Date(timestampMs).toISOString().slice(0, -1);
+    const ytSeq = this.getSequence();
+    const postSentAt = Date.now();
     try {
-      const formattedTs = new Date(timestampMs).toISOString();
-      await this.sender.send(text, formattedTs);
+      const result = await this.sender.send(text, bodyTimestamp);
+      const postAnsweredAt = Date.now();
       this.stats.sent++;
-      this.stats.lastSentAt = Date.now();
+      this.stats.lastSentAt = postAnsweredAt;
       this.stats.lastError = null;
+      this.lastSend = {
+        ytSeq,
+        bodyTimestamp,
+        statusCode: result.statusCode ?? null,
+        serverTimestamp: result.serverTimestamp ?? null,
+        postSentAt,
+        postAnsweredAt,
+        ok: true,
+        error: null,
+      };
       this.onSequence?.(this.getSequence());
       return true;
     } catch (err: unknown) {
       this.stats.dropped++;
       const message = err instanceof Error ? err.message : String(err);
-      this.stats.lastError = this.redact(message);
+      const clean = this.redact(message);
+      this.stats.lastError = clean;
+      this.lastSend = {
+        ytSeq,
+        bodyTimestamp,
+        statusCode: null,
+        serverTimestamp: null,
+        postSentAt,
+        postAnsweredAt: Date.now(),
+        ok: false,
+        error: clean,
+      };
       return false;
     }
   }

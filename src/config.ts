@@ -52,6 +52,9 @@ export interface PitubeConfig {
 
   /** TTL in milliseconds announced to pigateway (default: 15000 ms) */
   statusTtlMs: number;
+
+  /** Startup state of the timing log (PITUBE_TIMING_LOG=1; default off). Switched at runtime via the API. */
+  timingLog: boolean;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): PitubeConfig {
@@ -111,5 +114,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PitubeConfig {
     captionBaseUrl,
     statusIntervalMs: Number.isFinite(statusIntervalMs) && statusIntervalMs >= 1000 ? statusIntervalMs : 5000,
     statusTtlMs: Number.isFinite(statusTtlMs) && statusTtlMs >= 1000 ? statusTtlMs : 15000,
+    timingLog: /^(1|true|yes)$/i.test(env.PITUBE_TIMING_LOG ?? ""),
   };
 }

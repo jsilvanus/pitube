@@ -1,9 +1,15 @@
 /**
  * Caption processing pipeline: validation, time-sync delay, staleness filtering, and sequencing.
+ *
+ * Stamp of a caption: startedAt + PITUBE_DELAY_MS (env, 0) + runtime offset (API, default 0).
+ * Clock sanity and staleness use startedAt / endedAt, never the stamp.
  */
 
 import { LiveCaptionSender } from "./sender.js";
 import type { CaptionStats, GatewayTranscriptEvent } from "../types.js";
+import type { TimingLog } from "../timing-log.js";
+import { textHash } from "../timing-log.js";
+import type { CaptionSettingsHolder } from "./settings.js";
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
@@ -12,6 +18,9 @@ export interface CaptionPipelineOptions {
   youtubeDelayMs?: number;
   staleCaptionMs?: number;
   now?: () => number;
+  /** Runtime settings (offset). Without it the offset is 0. */
+  settings?: CaptionSettingsHolder;
+  timing?: TimingLog;
 }
 
 export class CaptionPipeline {
@@ -19,6 +28,8 @@ export class CaptionPipeline {
   private readonly youtubeDelayMs: number;
   private readonly staleCaptionMs: number;
   private readonly now: () => number;
+  private readonly settings?: CaptionSettingsHolder;
+  private readonly timing?: TimingLog;
 
   private currentEpoch: string | null = null;
   private lastSeq: number = -1;
@@ -29,6 +40,8 @@ export class CaptionPipeline {
     this.youtubeDelayMs = options.youtubeDelayMs ?? 0;
     this.staleCaptionMs = options.staleCaptionMs ?? 90000;
     this.now = options.now ?? Date.now;
+    this.settings = options.settings;
+    this.timing = options.timing;
   }
 
   setSender(sender: LiveCaptionSender | null): void {
@@ -48,16 +61,45 @@ export class CaptionPipeline {
     return Boolean(this.sender?.running);
   }
 
+  /** Runtime offset added to every caption stamp (ms). */
+  getOffsetMs(): number {
+    return this.settings?.get().offsetMs ?? 0;
+  }
+
+  /** Stamp for a caption that started at `startedAt` (epoch ms). */
+  stampFor(startedAt: number): number {
+    return startedAt + this.youtubeDelayMs + this.getOffsetMs();
+  }
+
   /**
    * Process an incoming transcript event from pigateway.
    * Returns true if queued or dispatched, false if dropped.
    */
   async handleTranscript(transcript: GatewayTranscriptEvent): Promise<boolean> {
     const currentTime = this.now();
+    const auditorSeq = transcript.auditorSeq ?? null;
+    const hash = textHash(transcript.text);
+    const base = {
+      session: transcript.session,
+      epoch: transcript.epoch,
+      gatewaySeq: transcript.seq,
+      auditorSeq,
+      startedAt: transcript.startedAt,
+      endedAt: transcript.endedAt,
+      textLength: transcript.text.length,
+      textHash: hash,
+    };
+    this.timing?.record("caption_in", { ...base, receivedAt: currentTime });
+    const drop = (reason: string): false => {
+      this.timing?.record("caption_drop", { reason, gatewaySeq: transcript.seq, auditorSeq, startedAt: transcript.startedAt, endedAt: transcript.endedAt });
+      this.recordDrop();
+      return false;
+    };
 
     // 1. Gate: Discard if not currently live / sending
     if (!this.sender || !this.sender.running) {
       this.droppedCount++;
+      this.timing?.record("caption_drop", { reason: "not_live", gatewaySeq: transcript.seq, auditorSeq, startedAt: transcript.startedAt, endedAt: transcript.endedAt });
       return false;
     }
 
@@ -70,8 +112,7 @@ export class CaptionPipeline {
 
     // If sequence went backwards within same epoch, drop
     if (transcript.seq <= this.lastSeq) {
-      this.recordDrop();
-      return false;
+      return drop("seq");
     }
 
     // 3. Clock sanity check: reject if > 5m in future or > 24h in past
@@ -79,21 +120,18 @@ export class CaptionPipeline {
       transcript.startedAt > currentTime + FIVE_MINUTES_MS ||
       transcript.startedAt < currentTime - TWENTY_FOUR_HOURS_MS
     ) {
-      this.recordDrop();
-      return false;
+      return drop("clock");
     }
 
     // 4. Stale check: reject if endedAt is older than staleCaptionMs
     if (currentTime - transcript.endedAt > this.staleCaptionMs) {
-      this.recordDrop();
-      return false;
+      return drop("stale");
     }
 
     // 5. De-duplication fingerprint
     const fingerprint = `${transcript.session}:${transcript.startedAt}:${transcript.text}`;
     if (this.recentFingerprints.has(fingerprint)) {
-      this.recordDrop();
-      return false;
+      return drop("dup");
     }
     this.recentFingerprints.add(fingerprint);
     if (this.recentFingerprints.size > 200) {
@@ -101,11 +139,45 @@ export class CaptionPipeline {
       if (first) this.recentFingerprints.delete(first);
     }
 
-    // 6. Calculate synced timestamp matching video latency
-    const targetVideoTime = transcript.startedAt + this.youtubeDelayMs;
-
+    // 6. Stamp: utterance start + PITUBE_DELAY_MS + runtime offset
     this.lastSeq = transcript.seq;
-    return await this.sender.send(transcript.text, targetVideoTime);
+    return await this.sendCaption(transcript.text, this.stampFor(transcript.startedAt), {
+      kind: "speech",
+      gatewaySeq: transcript.seq,
+      auditorSeq,
+      startedAt: transcript.startedAt,
+      endedAt: transcript.endedAt,
+      session: transcript.session,
+      textLength: transcript.text.length,
+      textHash: hash,
+    });
+  }
+
+  /**
+   * Sends one caption with an explicit stamp (speech and music captions share this path).
+   * Writes the caption_post timing record with the exact body timestamp.
+   */
+  async sendCaption(text: string, stampMs: number, meta: Record<string, unknown>): Promise<boolean> {
+    if (!this.sender || !this.sender.running) return false;
+    const sender = this.sender;
+    const ok = await sender.send(text, stampMs);
+    const last = sender.lastSend;
+    this.timing?.record("caption_post", {
+      ...meta,
+      stampMs,
+      offsetMs: this.getOffsetMs(),
+      delayMs: this.youtubeDelayMs,
+      bodyTimestamp: last?.bodyTimestamp ?? null,
+      ytSeq: last?.ytSeq ?? null,
+      postSentAt: last?.postSentAt ?? null,
+      postAnsweredAt: last?.postAnsweredAt ?? null,
+      lagMs: last ? last.postSentAt - Number(meta.startedAt ?? last.postSentAt) : null,
+      status: last?.statusCode ?? null,
+      serverTimestamp: last?.serverTimestamp ?? null,
+      ok,
+      ...(last?.error ? { error: last.error } : {}),
+    });
+    return ok;
   }
 
   private recordDrop(): void {
@@ -114,15 +186,10 @@ export class CaptionPipeline {
   }
 
   getStats(): CaptionStats {
-    if (this.sender) {
-      return this.sender.getStats();
-    }
-    return {
-      sent: 0,
-      dropped: this.droppedCount,
-      lastSentAt: null,
-      lastError: null,
-    };
+    const base = this.sender
+      ? this.sender.getStats()
+      : { sent: 0, dropped: this.droppedCount, lastSentAt: null, lastError: null };
+    return { ...base, offsetMs: this.getOffsetMs() };
   }
 
   stop(): void {

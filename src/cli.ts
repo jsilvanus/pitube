@@ -92,6 +92,47 @@ export function buildRequest(op: Operation, args: string[], env: NodeJS.ProcessE
   };
 }
 
+/**
+ * Short forms for the logging and caption settings:
+ *   logging status | on [--ttl <min>] | off | timing [--since <ms>] [--limit <n>]
+ *   captions offset [<ms>]   captions music [on|off] [--text t] [--minSeconds n] [--repeatSeconds n]
+ * Returns the operation's argv (operationId first) or null when the command is not a shortcut.
+ */
+export function shortcutArgs(argv: string[]): string[] | null {
+  const [a, b, ...rest] = argv;
+  if (a === "logging") {
+    if (b === "status" || b === undefined) return ["logging-get"];
+    if (b === "on") {
+      const ttl = rest.indexOf("--ttl");
+      return ["logging-set", "--timing", "true", ...(ttl >= 0 ? ["--ttlMinutes", rest[ttl + 1] ?? ""] : [])];
+    }
+    if (b === "off") return ["logging-set", "--timing", "false"];
+    if (b === "timing") {
+      const out = ["logging-timing"];
+      for (let i = 0; i < rest.length; i += 2) {
+        if (rest[i] === "--since") out.push("--since", rest[i + 1] ?? "");
+        if (rest[i] === "--limit") out.push("--limit", rest[i + 1] ?? "");
+      }
+      return out;
+    }
+    return null;
+  }
+  if (a === "captions" && b === "offset") {
+    return rest[0] === undefined ? ["captions-offset-get"] : ["captions-offset-set", "--offsetMs", rest[0]];
+  }
+  if (a === "captions" && b === "music") {
+    if (rest[0] === undefined) return ["captions-music-get"];
+    if (rest[0] !== "on" && rest[0] !== "off") return null;
+    const out = ["captions-music-set", "--enabled", rest[0] === "on" ? "true" : "false"];
+    for (let i = 1; i < rest.length; i += 2) {
+      const key = rest[i];
+      if (key === "--text" || key === "--minSeconds" || key === "--repeatSeconds") out.push(key, rest[i + 1] ?? "");
+    }
+    return out;
+  }
+  return null;
+}
+
 async function main(argv: string[]): Promise<number> {
   const [name, ...rest] = argv;
 
@@ -118,10 +159,12 @@ async function main(argv: string[]): Promise<number> {
     for (const op of ops) console.log(`  ${op.operationId.padEnd(24)} ${op.summary ?? ""}`);
     return 0;
   }
-  const op = ops.find((o) => o.operationId === name);
+  const shortcut = shortcutArgs(argv);
+  const [opId, ...opArgs] = shortcut ?? [name, ...rest];
+  const op = ops.find((o) => o.operationId === opId);
   if (!op) { console.error(`unknown command: ${name} (try: pitube help)`); return 2; }
 
-  const { url, init } = buildRequest(op, rest);
+  const { url, init } = buildRequest(op, shortcut ? opArgs : rest);
   const res = await fetch(url, init);
   if (op.responses?.["200"]?.content?.["text/event-stream"] && res.body) {
     const decoder = new TextDecoder();

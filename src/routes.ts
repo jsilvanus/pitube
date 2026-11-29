@@ -9,6 +9,8 @@ import type { AdHocBroadcastInput } from "./types.js";
 import { isLanguageTag } from "./youtube/language.js";
 import type { EventBus } from "./events.js";
 import type { YouTubeAuth } from "./youtube/auth.js";
+import { TimingLog, validTtlMinutes } from "./timing-log.js";
+import { CaptionSettingsHolder, validateMusicPatch, validateOffsetMs } from "./captions/settings.js";
 
 export interface PitubeRoutesOptions {
   coordinator: LifecycleCoordinator;
@@ -16,6 +18,8 @@ export interface PitubeRoutesOptions {
   apiKey?: string | null;
   events?: EventBus;
   auth?: YouTubeAuth;
+  timing?: TimingLog;
+  captionSettings?: CaptionSettingsHolder;
 }
 
 const THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024;
@@ -29,6 +33,8 @@ export function registerRoutes(
   options: PitubeRoutesOptions
 ): void {
   const { coordinator, gatewayClient, apiKey, events, auth } = options;
+  const timing = options.timing ?? new TimingLog({ app: "pitube" });
+  const captionSettings = options.captionSettings ?? new CaptionSettingsHolder();
 
   // Raw image bodies for the thumbnail route
   app.addContentTypeParser(["image/jpeg", "image/png", "image/gif"], { parseAs: "buffer", bodyLimit: THUMBNAIL_MAX_BYTES + 1024 }, (_req, body, done) => {
@@ -80,6 +86,53 @@ export function registerRoutes(
   app.post("/api/v1/auth/check", async (_request, reply) => {
     if (!auth) return reply.code(400).send({ error: "YouTube is not configured" });
     return reply.code(200).send(await auth.check());
+  });
+
+  // Timing log (off by default; PUT switches it on for ttlMinutes, then it switches itself off)
+  app.get("/api/v1/logging", async () => timing.state());
+
+  app.put<{ Body: { timing?: unknown; ttlMinutes?: unknown } | undefined }>("/api/v1/logging", async (request, reply) => {
+    const b = request.body ?? {};
+    if (typeof b.timing !== "boolean") {
+      return reply.code(400).send({ error: "timing must be true or false" });
+    }
+    if (b.ttlMinutes !== undefined && validTtlMinutes(b.ttlMinutes) === null) {
+      return reply.code(400).send({ error: "ttlMinutes must be an integer from 1 to 1440" });
+    }
+    return reply.code(200).send(timing.setState({
+      timing: b.timing,
+      ...(b.ttlMinutes !== undefined ? { ttlMinutes: b.ttlMinutes as number } : {}),
+    }));
+  });
+
+  app.get<{ Querystring: { since?: string; limit?: string } }>("/api/v1/logging/timing", async (request, reply) => {
+    const since = request.query.since === undefined ? 0 : Number(request.query.since);
+    const limit = request.query.limit === undefined ? 200 : Number(request.query.limit);
+    if (!Number.isFinite(since) || since < 0) return reply.code(400).send({ error: "since must be epoch milliseconds" });
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) return reply.code(400).send({ error: "limit must be an integer from 1 to 1000" });
+    return { records: timing.records({ since, limit }) };
+  });
+
+  // Runtime caption offset (ms, -60000..60000); applies to the next caption
+  app.get("/api/v1/captions/offset", async () => ({ offsetMs: captionSettings.get().offsetMs }));
+
+  app.put<{ Body: { offsetMs?: unknown } | undefined }>("/api/v1/captions/offset", async (request, reply) => {
+    const v = validateOffsetMs(request.body?.offsetMs);
+    if (!v.ok) return reply.code(400).send({ error: v.error });
+    const from = captionSettings.get().offsetMs;
+    const next = captionSettings.setOffset(v.value);
+    console.log(`pitube: caption offset ${from} -> ${next.offsetMs} ms`);
+    timing.record("offset_set", { from, to: next.offsetMs });
+    return reply.code(200).send({ offsetMs: next.offsetMs });
+  });
+
+  // Music caption ("[Musiikkia]"): off by default
+  app.get("/api/v1/captions/music", async () => captionSettings.get().music);
+
+  app.put<{ Body: Record<string, unknown> | undefined }>("/api/v1/captions/music", async (request, reply) => {
+    const v = validateMusicPatch(request.body ?? {}, captionSettings.get().music);
+    if (!v.ok) return reply.code(400).send({ error: v.error });
+    return reply.code(200).send(captionSettings.setMusic(v.value).music);
   });
 
   // Overall pitube status

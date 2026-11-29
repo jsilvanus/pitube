@@ -56,6 +56,7 @@ Set via environment variables or a `.env` file (see `.env.example`):
 | `PITUBE_REQUIRE_STOP_CONFIRM` | `1` makes ending a broadcast two steps: `POST /broadcasts/stop/request` returns a `confirmToken`, then `POST /broadcasts/stop {confirmToken}`. Off until picontrol and picontrol-mcp send the token. | off |
 | `PITUBE_AUTH_CHECK_MS` | Interval of the sign-in check (0 disables) | `86400000` (24 h) |
 | `PITUBE_DELAY_MS` | Caption time offset on our side. **Keep at `0`.** The 30 s delay is only on YouTube's side (monitor stream delay). See "Caption timing" below | `0` |
+| `PITUBE_TIMING_LOG` | `1` starts with the timing log on (it switches itself off after 240 min). Normally switched at runtime, see "Timing log" | `0` |
 | `PITUBE_STALE_CAPTION_MS`| Max age before dropping stale transcripts | `90000` (90 s) |
 
 ---
@@ -125,3 +126,23 @@ pitube can fetch `YOUTUBE_REFRESH_TOKEN` itself. It needs `YOUTUBE_CLIENT_ID` an
 - The 30 s delay exists only on YouTube's side (broadcast monitor stream delay, `broadcastStreamDelayMs = 30000`). YouTube uses it to align the video with the captions that arrive late.
 - Therefore `PITUBE_DELAY_MS` must stay `0` (the default for production). Setting it to 30000 would shift captions a second time and make them early.
 - Decided 2026-11-29 for the Sunday service. Do not change without re-checking this section.
+
+## Timing log, caption offset and music caption
+
+**Timing log** (`src/timing-log.ts`, off by default). While on, every caption writes a `timing {...}` line to stdout and a record to a ring of 1000 (rate cap 10 per second). Stages: `caption_in` (transcript received), `caption_drop` (with `reason`: `not_live`, `seq`, `clock`, `stale`, `dup`), `caption_post` (exact `bodyTimestamp` of the POST, `ytSeq`, `postSentAt`, `postAnsweredAt`, HTTP `status`, YouTube `serverTimestamp`, `stampMs`, `offsetMs`), `sound_music` and `offset_set`. Records never hold caption text, only `textLength` and `textHash` (first 8 hex of sha1).
+
+- `GET /api/v1/logging` state; `PUT /api/v1/logging` `{ "timing": true, "ttlMinutes": 240 }` (1-1440, default 240; it switches itself off after the TTL); `GET /api/v1/logging/timing?since=<ms>&limit=<1..1000>`.
+- CLI: `pitube logging status`, `pitube logging on [--ttl <min>]`, `pitube logging off`, `pitube logging timing [--since <ms>]`.
+
+**Runtime caption offset.** The stamp of a caption is `startedAt + PITUBE_DELAY_MS + offset`. The offset is an integer from -60000 to 60000 ms, default 0, applied to the next caption, kept in the state file across restarts. Clock sanity and staleness checks still use `startedAt` and `endedAt`.
+
+- `GET /api/v1/captions/offset`, `PUT /api/v1/captions/offset` `{ "offsetMs": -2500 }`; shown as `captions.offsetMs` in `GET /api/v1/status`.
+- CLI: `pitube captions offset` (show) and `pitube captions offset <ms>` (set).
+
+**Music caption (off by default).** pigateway forwards pivoice's music label as `sound.music` start/end events. pitube sends `text` (default `[Musiikkia]`) when a start has held for `minSeconds`, stamped like speech; an end before that cancels it. `repeatSeconds` 0 sends once per passage, or repeats every 15-300 s while the music lasts. The detector is a spectral heuristic, not a trained model: keep this off until the logs show the labels are right.
+
+- `GET /api/v1/captions/music`, `PUT /api/v1/captions/music` `{ "enabled": true, "text": "[Musiikkia]", "minSeconds": 5, "repeatSeconds": 0 }`.
+- CLI: `pitube captions music` (show), `pitube captions music on|off [--text t] [--minSeconds n] [--repeatSeconds n]`.
+
+**Report.** `scripts/caption-timing-report.mjs` joins the records of pivoice, pigateway and pitube per caption on `auditorSeq` and prints one row per caption: the latest pivoice `vad_open` at or before the utterance start (+1 s) shown as `vad-before-wallStart`, the raw `wallStart`, `startedAt`, when the gateway and pitube received it, the exact `bodyTimestamp`, `postSentAt`, the time from start to POST, the HTTP status, and whether the text hash matches across apps. Configure with `PIVOICE_URL`, `PIGATEWAY_URL`, `PITUBE_URL` and optional `<APP>_TOKEN`; the timing log must be on in each app while the captions run. Usage: `node scripts/caption-timing-report.mjs [--since <ms>] [--limit <n>] [--json]`.
+
