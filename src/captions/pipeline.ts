@@ -26,7 +26,7 @@ export class CaptionPipeline {
   private recentFingerprints: Set<string> = new Set();
 
   constructor(options: CaptionPipelineOptions = {}) {
-    this.youtubeDelayMs = options.youtubeDelayMs ?? 30000;
+    this.youtubeDelayMs = options.youtubeDelayMs ?? 0;
     this.staleCaptionMs = options.staleCaptionMs ?? 90000;
     this.now = options.now ?? Date.now;
   }
