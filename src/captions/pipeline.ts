@@ -38,6 +38,9 @@ export class CaptionPipeline {
     this.sender = sender;
     if (this.sender && !this.sender.running) {
       this.sender.start();
+      void this.sender.syncClock().then((clock) => {
+        if (clock) console.log(`pitube: YouTube clock offset ${clock.offsetMs} ms (rtt ${clock.rttMs} ms)`);
+      });
     }
   }
 
