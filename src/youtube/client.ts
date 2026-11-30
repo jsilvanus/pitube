@@ -108,7 +108,7 @@ export class YouTubeClient {
       contentDetails: {
         enableClosedCaptions: true,
         closedCaptionsType: "closedCaptionsHttpPost",
-        latencyPreference: "low",
+        latencyPreference: "normal",
         enableEmbed: true,
         monitorStream: {
           enableMonitorStream: true,

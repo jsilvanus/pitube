@@ -75,7 +75,7 @@ describe("YouTubeClient", () => {
     assert.equal(created.privacy, "unlisted");
     assert.equal(sentBody.contentDetails.enableClosedCaptions, true);
     assert.equal(sentBody.contentDetails.closedCaptionsType, "closedCaptionsHttpPost");
-    assert.equal(sentBody.contentDetails.latencyPreference, "low");
+    assert.equal(sentBody.contentDetails.latencyPreference, "normal");
     assert.equal(sentBody.contentDetails.enableEmbed, true);
   });
 
