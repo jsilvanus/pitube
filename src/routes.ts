@@ -2,6 +2,7 @@
  * HTTP routes for pitube control and status API.
  */
 
+import { parseBroadcastSettings } from "./broadcast-settings.js";
 import type { FastifyInstance, FastifyPluginAsync } from "fastify";
 import type { LifecycleCoordinator } from "./lifecycle/coordinator.js";
 import type { GatewaySSEClient } from "./gateway/client.js";
@@ -282,21 +283,20 @@ export function registerRoutes(
   app.post<{ Body: AdHocBroadcastInput }>(
     "/api/v1/broadcasts/create",
     async (request, reply) => {
-      const { title, privacy, description, scheduledStartTime, language } = request.body || {};
-      if (!title || typeof title !== "string" || !title.trim()) {
-        return reply.code(400).send({ error: "title is required" });
-      }
+      const body = (request.body || {}) as unknown as Record<string, unknown>;
+      const parsed = parseBroadcastSettings(body);
+      if (!parsed.ok) return reply.code(400).send({ error: parsed.error });
+      if (!parsed.value.title) return reply.code(400).send({ error: "title is required" });
+      const { language } = body as { language?: unknown };
       if (language !== undefined && !isLanguageTag(language)) {
         return reply.code(400).send({ error: "language must be a language tag such as fi or sv" });
       }
 
       try {
         const created = await coordinator.createAdHocBroadcast({
-          title: title.trim(),
-          privacy,
-          description,
-          scheduledStartTime,
-          ...(language !== undefined ? { language } : {}),
+          ...parsed.value,
+          title: parsed.value.title,
+          ...(language !== undefined ? { language: language as string } : {}),
         });
         return reply.code(201).send(created);
       } catch (err: unknown) {
@@ -352,31 +352,15 @@ export function registerRoutes(
   // Edit title, description, scheduled start or privacy (selected broadcast: use its id)
   app.patch<{
     Params: { id: string };
-    Body: { title?: string; description?: string; scheduledStartTime?: string; privacy?: string } | undefined;
+    Body: Record<string, unknown> | undefined;
   }>("/api/v1/broadcasts/:id", async (request, reply) => {
-    const b = request.body ?? {};
-    if (b.privacy !== undefined && b.privacy !== "public" && b.privacy !== "unlisted" && b.privacy !== "private") {
-      return reply.code(400).send({ error: "privacy must be public, unlisted or private" });
-    }
-    for (const key of ["title", "description", "scheduledStartTime"] as const) {
-      if (b[key] !== undefined && typeof b[key] !== "string") {
-        return reply.code(400).send({ error: `${key} must be a string` });
-      }
-    }
-    if (b.title !== undefined && !b.title.trim()) {
-      return reply.code(400).send({ error: "title cannot be empty" });
-    }
-    if (b.title === undefined && b.description === undefined && b.scheduledStartTime === undefined && b.privacy === undefined) {
+    const parsed = parseBroadcastSettings(request.body ?? {});
+    if (!parsed.ok) return reply.code(400).send({ error: parsed.error });
+    if (Object.keys(parsed.value).length === 0) {
       return reply.code(400).send({ error: "nothing to change" });
     }
     try {
-      const changes = {
-        ...(b.title !== undefined ? { title: b.title.trim() } : {}),
-        ...(b.description !== undefined ? { description: b.description } : {}),
-        ...(b.scheduledStartTime !== undefined ? { scheduledStartTime: b.scheduledStartTime } : {}),
-        ...(b.privacy !== undefined ? { privacy: b.privacy as "public" | "unlisted" | "private" } : {}),
-      };
-      return reply.code(200).send(await coordinator.updateBroadcast(changes, request.params.id));
+      return reply.code(200).send(await coordinator.updateBroadcast(parsed.value, request.params.id));
     } catch (err: unknown) {
       return reply.code(400).send({ error: errorMessage(err) });
     }

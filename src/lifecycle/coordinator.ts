@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import type { EventBus } from "../events.js";
 import type { StateStore } from "../state.js";
 import type { EncoderClient } from "../encoder/client.js";
-import type { LiveStreamResource } from "../youtube/types.js";
+import type { BroadcastSettings, LiveStreamResource } from "../youtube/types.js";
 import type {
   BroadcastLanguage,
   BroadcastPrivacy,
@@ -461,11 +461,11 @@ export class LifecycleCoordinator {
       return mock;
     }
 
+    const { autoSelect: _autoSelect, language: _language, ...settings } = input;
     const created = await this.client.createBroadcast({
+      ...settings,
       title: input.title,
       privacy: input.privacy || "unlisted",
-      description: input.description,
-      scheduledStartTime: input.scheduledStartTime,
     });
 
     // The language is a second call on the video. A failure keeps the broadcast and is reported in `warning`.
@@ -673,10 +673,7 @@ export class LifecycleCoordinator {
   }
 
   /** Change title, description, scheduled start or privacy; defaults to the selected broadcast. */
-  async updateBroadcast(
-    changes: { title?: string; description?: string; scheduledStartTime?: string; privacy?: BroadcastPrivacy },
-    broadcastId?: string
-  ): Promise<BroadcastSummary> {
+  async updateBroadcast(changes: BroadcastSettings, broadcastId?: string): Promise<BroadcastSummary> {
     const id = broadcastId || this.selectedBroadcast?.id;
     if (!id) throw new Error("No broadcast selected");
     if (!this.client) throw new Error("YouTube is not configured");

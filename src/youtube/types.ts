@@ -13,6 +13,7 @@ export interface LiveBroadcastSnippet {
   title: string;
   description?: string;
   scheduledStartTime?: string;
+  scheduledEndTime?: string;
   actualStartTime?: string;
 }
 
@@ -20,6 +21,7 @@ export interface LiveBroadcastStatus {
   lifeCycleStatus: "created" | "ready" | "testing" | "live" | "complete" | "revoked";
   privacyStatus: "public" | "unlisted" | "private";
   recordingStatus?: string;
+  selfDeclaredMadeForKids?: boolean;
 }
 
 export interface LiveBroadcastContentDetails {
@@ -28,10 +30,40 @@ export interface LiveBroadcastContentDetails {
   closedCaptionsType?: "closedCaptionsHttpPost" | "httpPost" | "closedCaptionsEmbedded";
   latencyPreference?: "ultraLow" | "low" | "normal" | "ultraLowLatency" | "lowLatency";
   enableEmbed?: boolean;
+  enableDvr?: boolean;
+  enableAutoStart?: boolean;
+  enableAutoStop?: boolean;
+  recordFromStart?: boolean;
+  enableContentEncryption?: boolean;
+  projection?: "rectangular" | "360";
   monitorStream?: {
     enableMonitorStream?: boolean;
+    broadcastStreamDelayMs?: number;
     embedHtml?: string;
   };
+}
+
+/** Every broadcast setting pitube can set on create or change on an existing broadcast. */
+export interface BroadcastSettings {
+  title?: string;
+  description?: string;
+  privacy?: "public" | "unlisted" | "private";
+  scheduledStartTime?: string;
+  scheduledEndTime?: string;
+  latencyPreference?: LiveBroadcastContentDetails["latencyPreference"];
+  enableClosedCaptions?: boolean;
+  closedCaptionsType?: LiveBroadcastContentDetails["closedCaptionsType"];
+  enableEmbed?: boolean;
+  enableDvr?: boolean;
+  enableAutoStart?: boolean;
+  enableAutoStop?: boolean;
+  recordFromStart?: boolean;
+  projection?: "rectangular" | "360";
+  /** Live broadcast delay in ms (0 disables it). Only settable before the broadcast goes live. */
+  broadcastStreamDelayMs?: number;
+  enableMonitorStream?: boolean;
+  /** Made for kids (selfDeclaredMadeForKids). Default false. */
+  madeForKids?: boolean;
 }
 
 export interface LiveBroadcastResource {
