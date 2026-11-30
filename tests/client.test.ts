@@ -77,6 +77,8 @@ describe("YouTubeClient", () => {
     assert.equal(sentBody.contentDetails.closedCaptionsType, "closedCaptionsHttpPost");
     assert.equal(sentBody.contentDetails.latencyPreference, "normal");
     assert.equal(sentBody.contentDetails.enableEmbed, true);
+    assert.equal(sentBody.contentDetails.monitorStream.enableMonitorStream, true);
+    assert.equal(sentBody.contentDetails.monitorStream.broadcastStreamDelayMs, 30000);
   });
 
   it("transitions broadcast to target state", async () => {

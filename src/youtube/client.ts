@@ -112,6 +112,7 @@ export class YouTubeClient {
         enableEmbed: true,
         monitorStream: {
           enableMonitorStream: true,
+          broadcastStreamDelayMs: 30000,
         },
       },
     };
