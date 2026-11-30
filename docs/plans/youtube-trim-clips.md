@@ -1,6 +1,6 @@
 # Plan: trimming and clipping finished broadcasts from pitube
 
-Status: planning only, no code. Written 2026-11-30. Companion to the "all stream settings and editing existing broadcasts" work (separate PR).
+Status: planning only, no code. **Decision (Juha, 2026-11-30): chapters generated from pirundown (option A) plus our own recording, cut and uploaded as a new video (option C). Option B (Studio trim) stays a manual fallback.** Written 2026-11-30. Companion to the "all stream settings and editing existing broadcasts" work (separate PR).
 
 ## Question
 
@@ -83,3 +83,9 @@ Out of scope: downloading from YouTube, any ffmpeg work in pitube, anything pret
 - Is a new video (option C) acceptable, or must the original URL stay? That decides between B and C.
 - Should the service recording (parked) be un-parked? Option C depends on it.
 - Where do section timestamps come from: the rundown (pirundown), picontrol button presses, or typed by hand?
+
+## Decision (2026-11-30)
+
+- **Chapters:** pirundown is the source of section timestamps (answers the third open question). pitube converts rundown section starts to offsets from the stream start and writes them into the description (option A).
+- **Cutting:** we record the service ourselves, cut it, and upload the result as a new video (option C). A new URL is accepted. This un-parks stream recording, which becomes a prerequisite; the cut and upload live in saarnavideo, pitube only supplies broadcast id, title, privacy and thumbnail.
+- **Next steps (not started):** (1) pitube chapters endpoint and CLI, fed by pirundown; (2) stream recording on the Pi or media server; (3) saarnavideo hand-off for cut and upload. Each is its own PR after Juha says go.
