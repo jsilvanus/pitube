@@ -23,7 +23,7 @@ import type {
   StreamHealth,
 } from "../types.js";
 
-const SIXTY_MINUTES_MS = 60 * 60 * 1000;
+const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 
 export interface LifecycleCoordinatorOptions {
   client?: YouTubeClient;
@@ -389,7 +389,7 @@ export class LifecycleCoordinator {
   }
 
   /**
-   * Select a broadcast by ID or "auto" (finds nearest broadcast within 60 minutes).
+   * Select a broadcast by ID or "auto" (finds nearest broadcast within 6 hours).
    */
   async selectBroadcast(idOrAuto: string): Promise<BroadcastSummary> {
     if (!this.client) {
@@ -413,20 +413,20 @@ export class LifecycleCoordinator {
       const items = await this.client.listUpcomingBroadcasts();
       const currentTime = this.now();
 
-      // Find closest broadcast within 60 minutes
+      // Find closest broadcast within 6 hours
       let closestDiff = Infinity;
       for (const item of items) {
         if (!item.scheduledStartTime) continue;
         const time = new Date(item.scheduledStartTime).getTime();
         const diff = Math.abs(time - currentTime);
-        if (diff <= SIXTY_MINUTES_MS && diff < closestDiff) {
+        if (diff <= SIX_HOURS_MS && diff < closestDiff) {
           closestDiff = diff;
           target = item;
         }
       }
 
       if (!target) {
-        throw new Error("No upcoming broadcast within 60 minutes of now; select one by id");
+        throw new Error("No upcoming broadcast within 6 hours of now; select one by id");
       }
     } else {
       target = await this.client.getBroadcast(idOrAuto);

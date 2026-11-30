@@ -265,7 +265,7 @@ describe("LifecycleCoordinator", () => {
       captionPipeline: new CaptionPipeline(),
       now: () => new Date("2026-11-08T08:00:00Z").getTime(),
     });
-    await assert.rejects(() => coordinator.selectBroadcast("auto"), /within 60 minutes/);
+    await assert.rejects(() => coordinator.selectBroadcast("auto"), /within 6 hours/);
   });
 
   it("a failed complete transition is an error and keeps the selection", async () => {
