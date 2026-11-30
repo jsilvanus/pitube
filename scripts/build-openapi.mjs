@@ -6,6 +6,27 @@ const idParam = { name: "id", in: "path", required: true, schema: { type: "strin
 const body = (schema, required = true) => ({ required, content: { "application/json": { schema } } });
 const privacy = { enum: ["public", "unlisted", "private"] };
 const optionalBroadcastId = { name: "broadcastId", in: "query", schema: { type: "string" } };
+// Every broadcast setting (create and edit share it). Omitted keys are left alone on edit and take the defaults on create.
+const boolProp = (description) => ({ type: "boolean", description });
+const settingsProperties = {
+  title: { type: "string" },
+  description: { type: "string" },
+  privacy,
+  scheduledStartTime: { type: "string", format: "date-time", description: "Default now on create" },
+  scheduledEndTime: { type: "string", format: "date-time", description: "Must be after scheduledStartTime" },
+  latencyPreference: { enum: ["normal", "low", "ultraLow"], description: "Default normal (never low unless asked)" },
+  enableClosedCaptions: boolProp("Closed captions on. Default true"),
+  closedCaptionsType: { enum: ["closedCaptionsHttpPost"], description: "Default closedCaptionsHttpPost; the only value pitube accepts" },
+  enableEmbed: boolProp("Allow embedding. Default true"),
+  enableDvr: boolProp("DVR (rewind) during the stream"),
+  enableAutoStart: boolProp("Start automatically when the stream receives data"),
+  enableAutoStop: boolProp("Stop automatically when the stream ends"),
+  recordFromStart: boolProp("Record from the start of the broadcast"),
+  projection: { enum: ["rectangular", "360"] },
+  madeForKids: boolProp("Made for kids (self-declared). Default false"),
+  enableMonitorStream: boolProp("Monitor stream for the operator. Default true"),
+  broadcastStreamDelayMs: { type: "integer", minimum: 0, maximum: 900000, description: "Live broadcast delay in ms. Default 30000. Only settable before the broadcast goes live" },
+};
 
 // [method, path, operationId, summary, extras]
 const ops = [
@@ -21,15 +42,17 @@ const ops = [
   ["get", "/api/v1/broadcasts/current", "broadcasts-current", "Selected broadcast, stream health and caption counters", {}],
   ["post", "/api/v1/broadcasts/select", "broadcasts-select", "Select a broadcast by id, or auto (within 60 minutes of now)", {
     body: body({ type: "object", required: ["broadcastId"], properties: { broadcastId: { type: "string" } } }) }],
-  ["post", "/api/v1/broadcasts/create", "broadcasts-create", "Create a broadcast (default unlisted) and select it", {
+  ["post", "/api/v1/broadcasts/create", "broadcasts-create", "Create a broadcast (default unlisted, captions on by HTTP POST, normal latency, 30 s delay) and select it. Every setting in the body is optional", {
     status: 201,
     body: body({ type: "object", required: ["title"], properties: {
-      title: { type: "string" }, description: { type: "string" }, privacy, scheduledStartTime: { type: "string", format: "date-time" }, autoSelect: { type: "boolean" }, language: { type: "string", example: "fi", description: "BCP-47 tag; default PITUBE_BROADCAST_LANGUAGE (fi)" } } }) }],
+      ...settingsProperties,
+      autoSelect: { type: "boolean" },
+      language: { type: "string", example: "fi", description: "BCP-47 tag; default PITUBE_BROADCAST_LANGUAGE (fi)" } } }) }],
   ["post", "/api/v1/broadcasts/language", "broadcasts-language", "Set the video's language (metadata) and audio language (default: the same) of the selected or given broadcast", {
     body: body({ type: "object", required: ["language"], properties: { language: { type: "string", example: "fi" }, audioLanguage: { type: "string", example: "fi" }, broadcastId: { type: "string" } } }) }],
-  ["patch", "/api/v1/broadcasts/{id}", "broadcasts-update", "Change title, description, scheduled start or privacy", {
+  ["patch", "/api/v1/broadcasts/{id}", "broadcasts-update", "Change any broadcast setting; only the keys sent change. Settings YouTube refuses once live fail with YouTube's message", {
     params: [idParam],
-    body: body({ type: "object", properties: { title: { type: "string" }, description: { type: "string" }, scheduledStartTime: { type: "string", format: "date-time" }, privacy } }) }],
+    body: body({ type: "object", properties: settingsProperties }) }],
   ["post", "/api/v1/broadcasts/privacy", "broadcasts-privacy", "Change privacy of the selected (or given) broadcast", {
     body: body({ type: "object", required: ["privacy"], properties: { privacy, broadcastId: { type: "string" } } }) }],
   ["get", "/api/v1/broadcasts/url", "broadcasts-url", "Watch and embed URLs, privacy and status", { query: [optionalBroadcastId] }],

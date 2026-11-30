@@ -21,6 +21,7 @@ export interface LiveBroadcastStatus {
   lifeCycleStatus: "created" | "ready" | "testing" | "live" | "complete" | "revoked";
   privacyStatus: "public" | "unlisted" | "private";
   recordingStatus?: string;
+  selfDeclaredMadeForKids?: boolean;
 }
 
 export interface LiveBroadcastContentDetails {
@@ -61,6 +62,8 @@ export interface BroadcastSettings {
   /** Live broadcast delay in ms (0 disables it). Only settable before the broadcast goes live. */
   broadcastStreamDelayMs?: number;
   enableMonitorStream?: boolean;
+  /** Made for kids (selfDeclaredMadeForKids). Default false. */
+  madeForKids?: boolean;
 }
 
 export interface LiveBroadcastResource {

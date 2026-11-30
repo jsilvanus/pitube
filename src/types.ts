@@ -1,3 +1,4 @@
+import type { BroadcastSettings } from "./youtube/types.js";
 /**
  * Core domain types for pitube.
  */
@@ -44,11 +45,8 @@ export interface StreamSummary {
   selected: boolean;
 }
 
-export interface AdHocBroadcastInput {
+export interface AdHocBroadcastInput extends Omit<BroadcastSettings, "title"> {
   title: string;
-  privacy?: BroadcastPrivacy;
-  description?: string;
-  scheduledStartTime?: string;
   /** Select the new broadcast right away (default true). */
   autoSelect?: boolean;
   /** Language tag for the video; default PITUBE_BROADCAST_LANGUAGE (fi). */

@@ -126,7 +126,7 @@ export class YouTubeClient {
       },
       status: {
         privacyStatus: privacy,
-        selfDeclaredMadeForKids: false,
+        selfDeclaredMadeForKids: params.madeForKids ?? false,
       },
       contentDetails: buildContentDetails(params),
     };
@@ -170,7 +170,7 @@ export class YouTubeClient {
       },
       status: {
         privacyStatus: changes.privacy ?? item.status.privacyStatus,
-        selfDeclaredMadeForKids: false,
+        selfDeclaredMadeForKids: changes.madeForKids ?? item.status.selfDeclaredMadeForKids ?? false,
       },
       contentDetails: merged,
     };

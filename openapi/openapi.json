@@ -224,7 +224,7 @@
     "/api/v1/broadcasts/create": {
       "post": {
         "operationId": "broadcasts-create",
-        "summary": "Create a broadcast (default unlisted) and select it",
+        "summary": "Create a broadcast (default unlisted, captions on by HTTP POST, normal latency, 30 s delay) and select it. Every setting in the body is optional",
         "requestBody": {
           "required": true,
           "content": {
@@ -250,7 +250,71 @@
                   },
                   "scheduledStartTime": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "description": "Default now on create"
+                  },
+                  "scheduledEndTime": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Must be after scheduledStartTime"
+                  },
+                  "latencyPreference": {
+                    "enum": [
+                      "normal",
+                      "low",
+                      "ultraLow"
+                    ],
+                    "description": "Default normal (never low unless asked)"
+                  },
+                  "enableClosedCaptions": {
+                    "type": "boolean",
+                    "description": "Closed captions on. Default true"
+                  },
+                  "closedCaptionsType": {
+                    "enum": [
+                      "closedCaptionsHttpPost"
+                    ],
+                    "description": "Default closedCaptionsHttpPost; the only value pitube accepts"
+                  },
+                  "enableEmbed": {
+                    "type": "boolean",
+                    "description": "Allow embedding. Default true"
+                  },
+                  "enableDvr": {
+                    "type": "boolean",
+                    "description": "DVR (rewind) during the stream"
+                  },
+                  "enableAutoStart": {
+                    "type": "boolean",
+                    "description": "Start automatically when the stream receives data"
+                  },
+                  "enableAutoStop": {
+                    "type": "boolean",
+                    "description": "Stop automatically when the stream ends"
+                  },
+                  "recordFromStart": {
+                    "type": "boolean",
+                    "description": "Record from the start of the broadcast"
+                  },
+                  "projection": {
+                    "enum": [
+                      "rectangular",
+                      "360"
+                    ]
+                  },
+                  "madeForKids": {
+                    "type": "boolean",
+                    "description": "Made for kids (self-declared). Default false"
+                  },
+                  "enableMonitorStream": {
+                    "type": "boolean",
+                    "description": "Monitor stream for the operator. Default true"
+                  },
+                  "broadcastStreamDelayMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 900000,
+                    "description": "Live broadcast delay in ms. Default 30000. Only settable before the broadcast goes live"
                   },
                   "autoSelect": {
                     "type": "boolean"
@@ -318,7 +382,7 @@
     "/api/v1/broadcasts/{id}": {
       "patch": {
         "operationId": "broadcasts-update",
-        "summary": "Change title, description, scheduled start or privacy",
+        "summary": "Change any broadcast setting; only the keys sent change. Settings YouTube refuses once live fail with YouTube's message",
         "parameters": [
           {
             "name": "id",
@@ -342,16 +406,80 @@
                   "description": {
                     "type": "string"
                   },
-                  "scheduledStartTime": {
-                    "type": "string",
-                    "format": "date-time"
-                  },
                   "privacy": {
                     "enum": [
                       "public",
                       "unlisted",
                       "private"
                     ]
+                  },
+                  "scheduledStartTime": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Default now on create"
+                  },
+                  "scheduledEndTime": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Must be after scheduledStartTime"
+                  },
+                  "latencyPreference": {
+                    "enum": [
+                      "normal",
+                      "low",
+                      "ultraLow"
+                    ],
+                    "description": "Default normal (never low unless asked)"
+                  },
+                  "enableClosedCaptions": {
+                    "type": "boolean",
+                    "description": "Closed captions on. Default true"
+                  },
+                  "closedCaptionsType": {
+                    "enum": [
+                      "closedCaptionsHttpPost"
+                    ],
+                    "description": "Default closedCaptionsHttpPost; the only value pitube accepts"
+                  },
+                  "enableEmbed": {
+                    "type": "boolean",
+                    "description": "Allow embedding. Default true"
+                  },
+                  "enableDvr": {
+                    "type": "boolean",
+                    "description": "DVR (rewind) during the stream"
+                  },
+                  "enableAutoStart": {
+                    "type": "boolean",
+                    "description": "Start automatically when the stream receives data"
+                  },
+                  "enableAutoStop": {
+                    "type": "boolean",
+                    "description": "Stop automatically when the stream ends"
+                  },
+                  "recordFromStart": {
+                    "type": "boolean",
+                    "description": "Record from the start of the broadcast"
+                  },
+                  "projection": {
+                    "enum": [
+                      "rectangular",
+                      "360"
+                    ]
+                  },
+                  "madeForKids": {
+                    "type": "boolean",
+                    "description": "Made for kids (self-declared). Default false"
+                  },
+                  "enableMonitorStream": {
+                    "type": "boolean",
+                    "description": "Monitor stream for the operator. Default true"
+                  },
+                  "broadcastStreamDelayMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 900000,
+                    "description": "Live broadcast delay in ms. Default 30000. Only settable before the broadcast goes live"
                   }
                 }
               }

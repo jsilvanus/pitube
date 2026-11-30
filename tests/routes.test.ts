@@ -210,3 +210,40 @@ describe("HTTP Routes", () => {
     });
   });
 });
+
+describe("broadcast settings routes", () => {
+  const config = loadConfig({ PITUBE_PORT: "3198", PITUBE_STATE_FILE: "" });
+
+  it("refuses an invalid setting on PATCH before YouTube is called", async () => {
+    const app = buildApp(config);
+    const res = await app.server.inject({ method: "PATCH", url: "/api/v1/broadcasts/bc_1", payload: { latencyPreference: "fast" } });
+    assert.equal(res.statusCode, 400);
+    assert.match(JSON.parse(res.payload).error, /latencyPreference/);
+  });
+
+  it("refuses an empty PATCH", async () => {
+    const app = buildApp(config);
+    const res = await app.server.inject({ method: "PATCH", url: "/api/v1/broadcasts/bc_1", payload: {} });
+    assert.equal(res.statusCode, 400);
+    assert.equal(JSON.parse(res.payload).error, "nothing to change");
+  });
+
+  it("accepts a full settings PATCH and reaches the coordinator", async () => {
+    const app = buildApp(config);
+    const res = await app.server.inject({
+      method: "PATCH",
+      url: "/api/v1/broadcasts/bc_1",
+      payload: { title: "Messu", enableDvr: true, madeForKids: false, broadcastStreamDelayMs: 30000, latencyPreference: "normal" },
+    });
+    // No YouTube client in this test config, so the coordinator answers with its own error, not a validation one.
+    assert.equal(res.statusCode, 400);
+    assert.equal(JSON.parse(res.payload).error, "YouTube is not configured");
+  });
+
+  it("validates the create body with the same rules", async () => {
+    const app = buildApp(config);
+    const res = await app.server.inject({ method: "POST", url: "/api/v1/broadcasts/create", payload: { title: "X", closedCaptionsType: "closedCaptionsEmbedded" } });
+    assert.equal(res.statusCode, 400);
+    assert.match(JSON.parse(res.payload).error, /closedCaptionsType/);
+  });
+});
