@@ -9,6 +9,7 @@ import type {
   LiveBroadcastResource,
   LiveStreamListResponse,
   LiveStreamResource,
+  BroadcastSettings,
 } from "./types.js";
 import type { BroadcastPrivacy, BroadcastState, BroadcastSummary, StreamHealth } from "../types.js";
 
@@ -18,6 +19,32 @@ export interface YouTubeClientOptions {
   auth?: YouTubeAuth;
   apiBase?: string;
   fetchFn?: typeof fetch;
+}
+
+/**
+ * contentDetails from settings. Start from `base` (an existing broadcast) or the defaults.
+ * Only the keys present in `settings` override; the monitor stream is kept together.
+ */
+function buildContentDetails(settings: BroadcastSettings, base?: Record<string, unknown>): Record<string, unknown> {
+  const cd: Record<string, unknown> = base ?? {
+    enableClosedCaptions: true,
+    closedCaptionsType: "closedCaptionsHttpPost",
+    latencyPreference: "normal",
+    enableEmbed: true,
+    monitorStream: { enableMonitorStream: true, broadcastStreamDelayMs: 30000 },
+  };
+  const direct: (keyof BroadcastSettings)[] = [
+    "enableClosedCaptions", "closedCaptionsType", "latencyPreference", "enableEmbed",
+    "enableDvr", "enableAutoStart", "enableAutoStop", "recordFromStart", "projection",
+  ];
+  for (const key of direct) {
+    if (settings[key] !== undefined) cd[key] = settings[key];
+  }
+  const monitor = { ...((cd.monitorStream as Record<string, unknown> | undefined) ?? {}) };
+  if (settings.enableMonitorStream !== undefined) monitor.enableMonitorStream = settings.enableMonitorStream;
+  if (settings.broadcastStreamDelayMs !== undefined) monitor.broadcastStreamDelayMs = settings.broadcastStreamDelayMs;
+  if (Object.keys(monitor).length > 0) cd.monitorStream = monitor;
+  return cd;
 }
 
 export class YouTubeClient {
@@ -84,37 +111,24 @@ export class YouTubeClient {
   }
 
   /**
-   * Create an ad-hoc live broadcast with low latency and caption ingestion enabled.
+   * Create a live broadcast. Defaults match the ad-hoc setup: captions on (HTTP POST), normal latency,
+   * a 30 s broadcast delay and monitor stream. Any field in `settings` overrides its default.
    */
-  async createBroadcast(params: {
-    title: string;
-    privacy?: BroadcastPrivacy;
-    description?: string;
-    scheduledStartTime?: string;
-  }): Promise<BroadcastSummary> {
+  async createBroadcast(params: { title: string; privacy?: BroadcastPrivacy } & BroadcastSettings): Promise<BroadcastSummary> {
     const scheduledStartTime = params.scheduledStartTime || new Date().toISOString();
     const privacy = params.privacy || "public";
-
     const body = {
       snippet: {
         title: params.title,
         description: params.description || "Live broadcast",
         scheduledStartTime,
+        ...(params.scheduledEndTime ? { scheduledEndTime: params.scheduledEndTime } : {}),
       },
       status: {
         privacyStatus: privacy,
         selfDeclaredMadeForKids: false,
       },
-      contentDetails: {
-        enableClosedCaptions: true,
-        closedCaptionsType: "closedCaptionsHttpPost",
-        latencyPreference: "normal",
-        enableEmbed: true,
-        monitorStream: {
-          enableMonitorStream: true,
-          broadcastStreamDelayMs: 30000,
-        },
-      },
+      contentDetails: buildContentDetails(params),
     };
 
     const path = `/liveBroadcasts?part=snippet,status,contentDetails`;
@@ -125,6 +139,48 @@ export class YouTubeClient {
     });
 
     return this.mapBroadcast(item);
+  }
+
+  /**
+   * Change an existing broadcast. Reads the current resource and sends it back with only the given
+   * fields changed, so unrelated settings are kept. Settings that YouTube refuses after the
+   * broadcast is live fail with YouTube's error message.
+   */
+  async updateBroadcast(broadcastId: string, changes: BroadcastSettings): Promise<BroadcastSummary> {
+    const current = await this.request<LiveBroadcastListResponse>(
+      `/liveBroadcasts?part=snippet,status,contentDetails&id=${encodeURIComponent(broadcastId)}`
+    );
+    const item = current.items?.[0];
+    if (!item) throw new Error(`Broadcast not found: ${broadcastId}`);
+
+    const cd = { ...(item.contentDetails ?? {}) } as Record<string, unknown>;
+    delete cd.boundStreamLastUpdateTimeMs;
+    delete (cd.monitorStream as Record<string, unknown> | undefined)?.embedHtml;
+    const merged = buildContentDetails(changes, cd);
+
+    const body = {
+      id: broadcastId,
+      snippet: {
+        title: changes.title ?? item.snippet.title,
+        description: changes.description ?? item.snippet.description ?? "",
+        scheduledStartTime: changes.scheduledStartTime ?? item.snippet.scheduledStartTime,
+        ...(changes.scheduledEndTime ?? item.snippet.scheduledEndTime
+          ? { scheduledEndTime: changes.scheduledEndTime ?? item.snippet.scheduledEndTime }
+          : {}),
+      },
+      status: {
+        privacyStatus: changes.privacy ?? item.status.privacyStatus,
+        selfDeclaredMadeForKids: false,
+      },
+      contentDetails: merged,
+    };
+
+    const updated = await this.request<LiveBroadcastResource>(`/liveBroadcasts?part=snippet,status,contentDetails`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return this.mapBroadcast(updated);
   }
 
   /**
@@ -184,41 +240,6 @@ export class YouTubeClient {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-  }
-
-  /**
-   * Change title, description, scheduled start or privacy. liveBroadcasts.update needs the title and
-   * scheduled start time again, so the current resource is read and merged.
-   */
-  async updateBroadcast(
-    broadcastId: string,
-    changes: { title?: string; description?: string; scheduledStartTime?: string; privacy?: BroadcastPrivacy }
-  ): Promise<BroadcastSummary> {
-    const current = await this.request<LiveBroadcastListResponse>(
-      `/liveBroadcasts?part=snippet,status,contentDetails&id=${encodeURIComponent(broadcastId)}`
-    );
-    const item = current.items?.[0];
-    if (!item) throw new Error(`Broadcast not found: ${broadcastId}`);
-    const body = {
-      id: broadcastId,
-      snippet: {
-        title: changes.title ?? item.snippet.title,
-        description: changes.description ?? item.snippet.description,
-        scheduledStartTime: changes.scheduledStartTime ?? item.snippet.scheduledStartTime,
-      },
-      status: {
-        privacyStatus: changes.privacy ?? item.status.privacyStatus,
-        selfDeclaredMadeForKids: false,
-      },
-    };
-    const updated = await this.request<LiveBroadcastResource>(`/liveBroadcasts?part=snippet,status`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    // The update response carries no contentDetails; keep the ones read before.
-    updated.contentDetails = item.contentDetails;
-    return this.mapBroadcast(updated);
   }
 
   /** Change a broadcast's privacy (public, unlisted, private). */
