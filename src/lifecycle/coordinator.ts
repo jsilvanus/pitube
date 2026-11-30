@@ -99,7 +99,7 @@ export class LifecycleCoordinator {
     this.broadcastLanguage = options.broadcastLanguage ?? null;
     this.confirmTtlMs = options.confirmTtlMs ?? 60_000;
     this.mode = options.initialMode ?? "auto";
-    this.autoPollMs = options.autoPollMs ?? 15_000;
+    this.autoPollMs = options.autoPollMs ?? 60_000;
     if (this.mode === "auto") {
       this.startAutoPolling();
     }
