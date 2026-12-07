@@ -158,3 +158,6 @@ These routes are exposed by `pitube` (and reverse-proxied or routed by `pigatewa
   - Mock broadcast list, create, and transition flows.
   - Verify secret stream keys are never emitted in API responses or logs.
 - [ ] Integration test with simulated `pigateway` SSE bus.
+
+## Future work
+- Studio automation script for alternate audio tracks (no API support): see docs/plans/studio-automation-future.md
