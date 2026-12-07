@@ -11,7 +11,7 @@ import { isLanguageTag } from "./youtube/language.js";
 import type { EventBus } from "./events.js";
 import type { YouTubeAuth } from "./youtube/auth.js";
 import { TimingLog, validTtlMinutes } from "./timing-log.js";
-import { CaptionSettingsHolder, validateMusicPatch, validateOffsetMs } from "./captions/settings.js";
+import { CaptionSettingsHolder, validateMusicPatch, validateOffsetMs, validateSoundTagPatch } from "./captions/settings.js";
 
 export interface PitubeRoutesOptions {
   coordinator: LifecycleCoordinator;
@@ -134,6 +134,15 @@ export function registerRoutes(
     const v = validateMusicPatch(request.body ?? {}, captionSettings.get().music);
     if (!v.ok) return reply.code(400).send({ error: v.error });
     return reply.code(200).send(captionSettings.setMusic(v.value).music);
+  });
+
+  // Sound-tag captions ("[Taputusta]" etc.): off until enabled
+  app.get("/api/v1/captions/sounds", async () => captionSettings.get().sounds);
+
+  app.put<{ Body: Record<string, unknown> | undefined }>("/api/v1/captions/sounds", async (request, reply) => {
+    const v = validateSoundTagPatch(request.body ?? {}, captionSettings.get().sounds);
+    if (!v.ok) return reply.code(400).send({ error: v.error });
+    return reply.code(200).send(captionSettings.setSounds(v.value).sounds);
   });
 
   // Overall pitube status

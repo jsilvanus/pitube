@@ -18,6 +18,7 @@ import { registerYouTubeOAuthRoutes } from "./youtube/oauth.js";
 import { TimingLog } from "./timing-log.js";
 import { CaptionSettingsHolder, defaultCaptionSettings, type CaptionSettings } from "./captions/settings.js";
 import { MusicCaptioner } from "./captions/music.js";
+import { SoundTagCaptioner } from "./captions/sound-tags.js";
 
 export interface PitubeApp {
   server: FastifyInstance;
@@ -64,6 +65,7 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     {
       offsetMs: saved.offsetMs ?? defaults.offsetMs,
       music: { ...defaults.music, ...(saved.music ?? {}) },
+      sounds: { ...defaults.sounds, ...(saved.sounds ?? {}) },
     },
     (settings: CaptionSettings) => stateStore.saveSettings(settings)
   );
@@ -74,6 +76,11 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     staleCaptionMs: config.staleCaptionMs,
     settings: captionSettings,
     timing,
+  });
+  const soundTagCaptioner = new SoundTagCaptioner({
+    settings: () => captionSettings.get().sounds,
+    stampFor: (at) => captionPipeline.stampFor(at),
+    send: (text, stampMs, meta) => captionPipeline.sendCaption(text, stampMs, meta),
   });
   const musicCaptioner = new MusicCaptioner({
     settings: () => captionSettings.get().music,
@@ -114,6 +121,9 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     onSoundMusic: (event) => {
       timing.record("sound_music", { state: event.state, at: event.at, confidence: event.confidence ?? null });
       musicCaptioner.onEvent(event);
+    },
+    onSoundTag: (event) => {
+      soundTagCaptioner.onEvent(event);
     },
     onActivity: (activityState) => {
       // Future: auto-lifecycle trigger if enabled
