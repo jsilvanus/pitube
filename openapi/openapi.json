@@ -824,6 +824,20 @@
         }
       }
     },
+    "/api/v1/metrics/quota": {
+      "get": {
+        "operationId": "metrics-quota",
+        "summary": "Estimated YouTube Data API quota for the current Pacific day: day, units and calls per endpoint, total, remaining against the daily limit. Read-only; YouTube's own accounting is authoritative",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error {error: string}"
+          }
+        }
+      }
+    },
     "/api/v1/captions/offset": {
       "get": {
         "operationId": "captions-offset-get",

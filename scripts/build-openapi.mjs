@@ -74,6 +74,7 @@ const ops = [
     body: body({ type: "object", required: ["timing"], properties: { timing: { type: "boolean" }, ttlMinutes: { type: "integer", minimum: 1, maximum: 1440 } } }) }],
   ["get", "/api/v1/logging/timing", "logging-timing", "Timing records since an epoch-ms time, oldest first (limit 1-1000, newest kept)", {
     query: [{ name: "since", in: "query", schema: { type: "number" } }, { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 1000 } }] }],
+  ["get", "/api/v1/metrics/quota", "metrics-quota", "Estimated YouTube Data API quota for the current Pacific day: day, units and calls per endpoint, total, remaining against the daily limit. Read-only; YouTube's own accounting is authoritative", {}],
   ["get", "/api/v1/captions/offset", "captions-offset-get", "Runtime caption offset in ms added to every caption stamp (default 0)", {}],
   ["put", "/api/v1/captions/offset", "captions-offset-set", "Set the runtime caption offset (integer -60000..60000). Applies to the next caption; kept across restarts", {
     body: body({ type: "object", required: ["offsetMs"], properties: { offsetMs: { type: "integer", minimum: -60000, maximum: 60000 } } }) }],

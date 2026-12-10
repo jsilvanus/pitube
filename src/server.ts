@@ -12,6 +12,7 @@ import { GatewayStatusReporter } from "./gateway/reporter.js";
 import { LifecycleCoordinator } from "./lifecycle/coordinator.js";
 import { EventBus } from "./events.js";
 import { StateStore } from "./state.js";
+import { QuotaCounter } from "./youtube/quota.js";
 import { EncoderClient } from "./encoder/client.js";
 import { registerRoutes } from "./routes.js";
 import { registerYouTubeOAuthRoutes } from "./youtube/oauth.js";
@@ -38,6 +39,13 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     logger: false,
   });
 
+  // 0. State file (caption sequence, caption settings, estimated quota counts)
+  const stateStore = new StateStore(config.stateFile);
+  const quota = new QuotaCounter({
+    initial: stateStore.loadQuota(),
+    onChange: (q) => stateStore.saveQuota(q),
+  });
+
   // 1. YouTube Client setup
   let ytAuth: YouTubeAuth | undefined;
   let ytClient: YouTubeClient | undefined;
@@ -48,7 +56,7 @@ export function buildApp(config: PitubeConfig): PitubeApp {
       clientSecret: config.youtubeClientSecret,
       refreshToken: config.youtubeRefreshToken,
     });
-    ytClient = new YouTubeClient({ auth: ytAuth });
+    ytClient = new YouTubeClient({ auth: ytAuth, quota });
   }
 
   const events = new EventBus();
@@ -58,7 +66,6 @@ export function buildApp(config: PitubeConfig): PitubeApp {
 
   // 2. Timing log and runtime caption settings (offset, music caption), both kept in the state file
   const timing = new TimingLog({ app: "pitube", enabled: config.timingLog });
-  const stateStore = new StateStore(config.stateFile);
   const saved = stateStore.loadSettings() ?? {};
   const defaults = defaultCaptionSettings();
   const captionSettings = new CaptionSettingsHolder(
@@ -162,6 +169,7 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     auth: ytAuth,
     timing,
     captionSettings,
+    quota,
   });
   registerYouTubeOAuthRoutes(server, {
     clientId: config.youtubeClientId,
