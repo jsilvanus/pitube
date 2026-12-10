@@ -12,6 +12,7 @@ import type {
   BroadcastSettings,
 } from "./types.js";
 import type { BroadcastPrivacy, BroadcastState, BroadcastSummary, StreamHealth } from "../types.js";
+import type { QuotaCounter } from "./quota.js";
 
 const DEFAULT_API_BASE = "https://youtube.googleapis.com/youtube/v3";
 
@@ -19,6 +20,8 @@ export interface YouTubeClientOptions {
   auth?: YouTubeAuth;
   apiBase?: string;
   fetchFn?: typeof fetch;
+  /** Counts every API call that gets a response, for the estimated daily quota. */
+  quota?: QuotaCounter;
 }
 
 /**
@@ -51,11 +54,13 @@ export class YouTubeClient {
   private readonly auth?: YouTubeAuth;
   private readonly apiBase: string;
   private readonly fetchFn: typeof fetch;
+  private readonly quota?: QuotaCounter;
 
   constructor(options: YouTubeClientOptions = {}) {
     this.auth = options.auth;
     this.apiBase = (options.apiBase || DEFAULT_API_BASE).replace(/\/+$/, "");
     this.fetchFn = options.fetchFn || globalThis.fetch;
+    this.quota = options.quota;
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -68,6 +73,7 @@ export class YouTubeClient {
 
     const url = `${this.apiBase}${path}`;
     const response = await this.fetchFn(url, { ...init, headers });
+    this.quota?.record(path, init.method);
 
     if (response.status === 401 && this.auth) {
       this.auth.invalidate();
@@ -256,6 +262,7 @@ export class YouTubeClient {
     const headers = new Headers({ "Content-Type": contentType, Accept: "application/json" });
     if (this.auth) headers.set("Authorization", `Bearer ${await this.auth.getAccessToken()}`);
     const response = await this.fetchFn(url, { method: "POST", headers, body: image as unknown as RequestInit["body"] });
+    this.quota?.record("/thumbnails/set", "POST");
     if (response.status === 401 && this.auth) this.auth.invalidate();
     if (!response.ok) {
       const text = await response.text().catch(() => "");

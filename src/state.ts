@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { CaptionSettings } from "./captions/settings.js";
+import type { QuotaState } from "./youtube/quota.js";
 
 export interface PersistedState {
   broadcastId: string | null;
@@ -18,6 +19,8 @@ export interface PersistedState {
 
 interface FileShape extends Partial<PersistedState> {
   settings?: Partial<CaptionSettings>;
+  /** Estimated YouTube quota counts for the current Pacific day. */
+  quota?: QuotaState;
 }
 
 export class StateStore {
@@ -65,9 +68,21 @@ export class StateStore {
     return out;
   }
 
+  /** Saved quota counts, or null when there are none or the file is invalid. */
+  loadQuota(): QuotaState | null {
+    const q = this.readRaw()?.quota;
+    if (!q || typeof q !== "object" || typeof q.day !== "string" || !q.endpoints || typeof q.endpoints !== "object") return null;
+    return { day: q.day, endpoints: q.endpoints };
+  }
+
+  saveQuota(quota: QuotaState, now: number = Date.now()): void {
+    const prev = this.readRaw() ?? {};
+    this.writeRaw({ ...prev, quota }, now);
+  }
+
   save(state: Omit<PersistedState, "updatedAt">, now: number = Date.now()): void {
-    const settings = this.readRaw()?.settings;
-    this.writeRaw({ ...state, ...(settings ? { settings } : {}) }, now);
+    const raw = this.readRaw();
+    this.writeRaw({ ...state, ...(raw?.settings ? { settings: raw.settings } : {}), ...(raw?.quota ? { quota: raw.quota } : {}) }, now);
   }
 
   saveSettings(settings: CaptionSettings, now: number = Date.now()): void {
@@ -75,11 +90,15 @@ export class StateStore {
     this.writeRaw({ ...prev, settings }, now);
   }
 
-  /** Forgets the broadcast and its sequence; keeps the runtime caption settings. */
+  /** Forgets the broadcast and its sequence; keeps the runtime caption settings and quota counts. */
   clear(): void {
     if (!this.file) return;
-    const settings = this.readRaw()?.settings;
-    if (!settings) {
+    const raw = this.readRaw();
+    const kept: FileShape = {
+      ...(raw?.settings ? { settings: raw.settings } : {}),
+      ...(raw?.quota ? { quota: raw.quota } : {}),
+    };
+    if (Object.keys(kept).length === 0) {
       try {
         fs.rmSync(this.file, { force: true });
       } catch {
@@ -87,6 +106,6 @@ export class StateStore {
       }
       return;
     }
-    this.writeRaw({ settings });
+    this.writeRaw(kept);
   }
 }

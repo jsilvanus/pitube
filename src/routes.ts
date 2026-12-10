@@ -12,6 +12,7 @@ import type { EventBus } from "./events.js";
 import type { YouTubeAuth } from "./youtube/auth.js";
 import { TimingLog, validTtlMinutes } from "./timing-log.js";
 import { CaptionSettingsHolder, validateMusicPatch, validateOffsetMs } from "./captions/settings.js";
+import { QuotaCounter } from "./youtube/quota.js";
 
 export interface PitubeRoutesOptions {
   coordinator: LifecycleCoordinator;
@@ -21,6 +22,7 @@ export interface PitubeRoutesOptions {
   auth?: YouTubeAuth;
   timing?: TimingLog;
   captionSettings?: CaptionSettingsHolder;
+  quota?: QuotaCounter;
 }
 
 const THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024;
@@ -36,6 +38,7 @@ export function registerRoutes(
   const { coordinator, gatewayClient, apiKey, events, auth } = options;
   const timing = options.timing ?? new TimingLog({ app: "pitube" });
   const captionSettings = options.captionSettings ?? new CaptionSettingsHolder();
+  const quota = options.quota ?? new QuotaCounter();
 
   // Raw image bodies for the thumbnail route
   app.addContentTypeParser(["image/jpeg", "image/png", "image/gif"], { parseAs: "buffer", bodyLimit: THUMBNAIL_MAX_BYTES + 1024 }, (_req, body, done) => {
@@ -135,6 +138,9 @@ export function registerRoutes(
     if (!v.ok) return reply.code(400).send({ error: v.error });
     return reply.code(200).send(captionSettings.setMusic(v.value).music);
   });
+
+  // Estimated YouTube Data API quota for the current Pacific day (read-only)
+  app.get("/api/v1/metrics/quota", async () => quota.metrics());
 
   // Overall pitube status
   app.get("/api/v1/status", async () => {
