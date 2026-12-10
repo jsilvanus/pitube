@@ -1,3 +1,4 @@
+import type { SoundTagEvent } from "../captions/sound-tags.js";
 /**
  * SSE client connecting to pigateway's event bus (/api/v1/events).
  */
@@ -9,6 +10,7 @@ export interface GatewaySSEClientOptions {
   gatewayToken?: string | null;
   onTranscript?: (event: GatewayTranscriptEvent) => void;
   onSoundMusic?: (event: GatewaySoundMusicEvent) => void;
+  onSoundTag?: (event: SoundTagEvent) => void;
   onActivity?: (state: string) => void;
   onConnectionChange?: (connected: boolean, epoch: string | null) => void;
   fetchFn?: typeof fetch;
@@ -21,6 +23,7 @@ export class GatewaySSEClient {
 
   private onTranscript?: (event: GatewayTranscriptEvent) => void;
   private onSoundMusic?: (event: GatewaySoundMusicEvent) => void;
+  private onSoundTag?: (event: SoundTagEvent) => void;
   private onActivity?: (state: string) => void;
   private onConnectionChange?: (connected: boolean, epoch: string | null) => void;
 
@@ -40,6 +43,7 @@ export class GatewaySSEClient {
     this.fetchFn = options.fetchFn || globalThis.fetch;
     this.onTranscript = options.onTranscript;
     this.onSoundMusic = options.onSoundMusic;
+    this.onSoundTag = options.onSoundTag;
     this.onActivity = options.onActivity;
     this.onConnectionChange = options.onConnectionChange;
   }
@@ -78,7 +82,7 @@ export class GatewaySSEClient {
     if (this.isStopped) return;
 
     this.abortController = new AbortController();
-    const url = `${this.gatewayUrl}/api/v1/events?types=transcript,pivoice-activity,sound.music`;
+    const url = `${this.gatewayUrl}/api/v1/events?types=transcript,pivoice-activity,sound.music,sound.tag`;
     const headers: Record<string, string> = {
       Accept: "text/event-stream",
     };
@@ -188,6 +192,8 @@ export class GatewaySSEClient {
         this.onTranscript?.(data as GatewayTranscriptEvent);
       } else if (event === "sound.music" && data?.state) {
         this.onSoundMusic?.(data as GatewaySoundMusicEvent);
+      } else if (event === "sound.tag" && data?.event) {
+        this.onSoundTag?.(data);
       } else if (event === "pivoice-activity" && data?.state) {
         this.onActivity?.(String(data.state));
       } else if (event === "ready" && data) {

@@ -11,7 +11,7 @@ import { isLanguageTag } from "./youtube/language.js";
 import type { EventBus } from "./events.js";
 import type { YouTubeAuth } from "./youtube/auth.js";
 import { TimingLog, validTtlMinutes } from "./timing-log.js";
-import { CaptionSettingsHolder, validateMusicPatch, validateOffsetMs } from "./captions/settings.js";
+import { CaptionSettingsHolder, validateMusicPatch, validateOffsetMs, validateSoundTagPatch } from "./captions/settings.js";
 import { QuotaCounter } from "./youtube/quota.js";
 
 export interface PitubeRoutesOptions {
@@ -141,6 +141,15 @@ export function registerRoutes(
 
   // Estimated YouTube Data API quota for the current Pacific day (read-only)
   app.get("/api/v1/metrics/quota", async () => quota.metrics());
+
+  // Sound-tag captions ("[Taputusta]" etc.): off until enabled
+  app.get("/api/v1/captions/sounds", async () => captionSettings.get().sounds);
+
+  app.put<{ Body: Record<string, unknown> | undefined }>("/api/v1/captions/sounds", async (request, reply) => {
+    const v = validateSoundTagPatch(request.body ?? {}, captionSettings.get().sounds);
+    if (!v.ok) return reply.code(400).send({ error: v.error });
+    return reply.code(200).send(captionSettings.setSounds(v.value).sounds);
+  });
 
   // Overall pitube status
   app.get("/api/v1/status", async () => {

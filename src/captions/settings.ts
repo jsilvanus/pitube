@@ -13,15 +13,31 @@ export interface MusicCaptionSettings {
   repeatSeconds: number;
 }
 
+/** Sound-classifier tags ("[Taputusta]" etc.) from pigateway's sound.tag events. Off until switched on. */
+export interface SoundTagCaptionSettings {
+  enabled: boolean;
+}
+
 export interface CaptionSettings {
   offsetMs: number;
   music: MusicCaptionSettings;
+  sounds: SoundTagCaptionSettings;
+}
+
+export function validateSoundTagPatch(
+  body: Partial<Record<keyof SoundTagCaptionSettings, unknown>>,
+  current: SoundTagCaptionSettings
+): Validation<SoundTagCaptionSettings> {
+  if (body.enabled === undefined) return { ok: true, value: { ...current } };
+  if (typeof body.enabled !== "boolean") return { ok: false, error: "enabled must be true or false" };
+  return { ok: true, value: { enabled: body.enabled } };
 }
 
 export function defaultCaptionSettings(): CaptionSettings {
   return {
     offsetMs: 0,
     music: { enabled: true, text: "[Musiikkia]", minSeconds: 5, repeatSeconds: 0 },
+    sounds: { enabled: false },
   };
 }
 
@@ -74,11 +90,11 @@ export class CaptionSettingsHolder {
     initial: CaptionSettings = defaultCaptionSettings(),
     private readonly persist: (settings: CaptionSettings) => void = () => {}
   ) {
-    this.current = initial;
+    this.current = { ...initial, sounds: { ...defaultCaptionSettings().sounds, ...(initial.sounds ?? {}) } };
   }
 
   get(): CaptionSettings {
-    return { offsetMs: this.current.offsetMs, music: { ...this.current.music } };
+    return { offsetMs: this.current.offsetMs, music: { ...this.current.music }, sounds: { ...this.current.sounds } };
   }
 
   setOffset(offsetMs: number): CaptionSettings {
@@ -89,6 +105,12 @@ export class CaptionSettingsHolder {
 
   setMusic(music: MusicCaptionSettings): CaptionSettings {
     this.current = { ...this.current, music: { ...music } };
+    this.persist(this.get());
+    return this.get();
+  }
+
+  setSounds(sounds: SoundTagCaptionSettings): CaptionSettings {
+    this.current = { ...this.current, sounds: { ...sounds } };
     this.persist(this.get());
     return this.get();
   }
