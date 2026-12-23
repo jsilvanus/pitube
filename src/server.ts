@@ -170,6 +170,7 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     timing,
     captionSettings,
     quota,
+    access: config.access,
   });
   registerYouTubeOAuthRoutes(server, {
     clientId: config.youtubeClientId,
