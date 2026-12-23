@@ -10,6 +10,8 @@
 
 import { readFileSync } from "node:fs";
 import { loadConfig } from "./config.js";
+import { YouTubeAuth } from "./youtube/auth.js";
+import { CAPTION_FORMATS, downloadCaptions, type CaptionFormat } from "./captions/download.js";
 
 interface Param { name: string; in: string }
 export interface Operation {
@@ -133,6 +135,42 @@ export function shortcutArgs(argv: string[]): string[] | null {
   return null;
 }
 
+/**
+ * pitube captions-download <videoId> [--trackId <id>] [--format sbv|srt|vtt] [--out <file>]
+ * Lists the caption tracks (printed without text) and writes each one to a file (mode 600).
+ * Uses the YouTube credentials from the environment; it does not talk to the running pitube.
+ */
+export async function captionsDownloadCommand(args: string[]): Promise<number> {
+  const videoId = args[0];
+  if (!videoId || videoId.startsWith("--")) {
+    console.error("usage: pitube captions-download <videoId> [--trackId <id>] [--format sbv|srt|vtt] [--out <file>]");
+    return 2;
+  }
+  const flag = (name: string): string | undefined => {
+    const i = args.indexOf(`--${name}`);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+  const format = (flag("format") ?? "sbv") as CaptionFormat;
+  if (!CAPTION_FORMATS.includes(format)) {
+    console.error(`--format must be one of ${CAPTION_FORMATS.join(", ")}`);
+    return 2;
+  }
+  const config = loadConfig();
+  if (!config.youtubeClientId || !config.youtubeClientSecret || !config.youtubeRefreshToken) {
+    console.error("YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET and YOUTUBE_REFRESH_TOKEN must be set in the environment");
+    return 1;
+  }
+  const auth = new YouTubeAuth({
+    clientId: config.youtubeClientId,
+    clientSecret: config.youtubeClientSecret,
+    refreshToken: config.youtubeRefreshToken,
+  });
+  const outFile = flag("out") ?? `captions-${videoId}.${format}`;
+  const result = await downloadCaptions({ videoId, auth, trackId: flag("trackId"), format, outFile });
+  console.log(JSON.stringify({ videoId, tracks: result.tracks, downloaded: result.downloaded }, null, 2));
+  return 0;
+}
+
 async function main(argv: string[]): Promise<number> {
   const [name, ...rest] = argv;
 
@@ -152,10 +190,13 @@ async function main(argv: string[]): Promise<number> {
     return missing.length > 0 ? 1 : 0;
   }
 
+  if (name === "captions-download") return captionsDownloadCommand(rest);
+
   const ops = loadOperations();
   if (!name || name === "help" || name === "--help") {
     console.log("pitube <command>\n");
     console.log(`  ${"auth youtube".padEnd(24)} One-time YouTube consent steps`);
+    console.log(`  ${"captions-download".padEnd(24)} Download a video's caption tracks to a file (read-only)`);
     for (const op of ops) console.log(`  ${op.operationId.padEnd(24)} ${op.summary ?? ""}`);
     return 0;
   }
