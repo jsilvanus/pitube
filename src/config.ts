@@ -3,11 +3,15 @@
  */
 
 import { broadcastLanguageFromEnv } from "./youtube/language.js";
+import { readAccessConfig, type AccessConfig } from "./access.js";
 
 export interface PitubeConfig {
   port: number;
   host: string;
   apiKey: string | null;
+
+  /** Access levels: enforcement mode and one key per level (docs/access-levels). */
+  access: AccessConfig;
 
   gatewayUrl: string;
   gatewayToken: string | null;
@@ -92,6 +96,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PitubeConfig {
     port,
     host,
     apiKey,
+    access: readAccessConfig(env, "PITUBE"),
     gatewayUrl,
     gatewayToken,
     youtubeClientId,

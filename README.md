@@ -146,3 +146,12 @@ pitube can fetch `YOUTUBE_REFRESH_TOKEN` itself. It needs `YOUTUBE_CLIENT_ID` an
 
 **Report.** `scripts/caption-timing-report.mjs` joins the records of pivoice, pigateway and pitube per caption on `auditorSeq` and prints one row per caption: the latest pivoice `vad_open` at or before the utterance start (+1 s) shown as `vad-before-wallStart`, the raw `wallStart`, `startedAt`, when the gateway and pitube received it, the exact `bodyTimestamp`, `postSentAt`, the time from start to POST, the HTTP status, and whether the text hash matches across apps. Configure with `PIVOICE_URL`, `PIGATEWAY_URL`, `PITUBE_URL` and optional `<APP>_TOKEN`; the timing log must be on in each app while the captions run. Usage: `node scripts/caption-timing-report.mjs [--since <ms>] [--limit <n>] [--json]`.
 
+
+## Access levels
+
+Shared contract: piecosystem `docs/access-levels.md`. Five levels: view, content-creation, operate, setup, admin.
+
+- `PITUBE_KEY_<LEVEL>` holds one key per level (for example `PITUBE_KEY_OPERATE`).
+- `PITUBE_ACCESS_ENFORCE`: `off` (default, nothing changes), `log` (logs refused requests, still serves them), `on` (401 without a valid key, 403 when the key's level is too low).
+- Routes are classed in `src/access.ts` (`ROUTE_LEVELS`). Unlisted GET routes are view; unlisted other methods are admin.
+- `/health` and `GET /oauth/callback` stay open. In `on` mode the legacy `PITUBE_API_KEY` no longer grants writes.

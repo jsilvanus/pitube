@@ -13,6 +13,7 @@ import type { YouTubeAuth } from "./youtube/auth.js";
 import { TimingLog, validTtlMinutes } from "./timing-log.js";
 import { CaptionSettingsHolder, validateMusicPatch, validateOffsetMs, validateSoundTagPatch } from "./captions/settings.js";
 import { QuotaCounter } from "./youtube/quota.js";
+import { decide, PUBLIC_ROUTES, readAccessConfig, type AccessConfig } from "./access.js";
 
 export interface PitubeRoutesOptions {
   coordinator: LifecycleCoordinator;
@@ -23,6 +24,8 @@ export interface PitubeRoutesOptions {
   timing?: TimingLog;
   captionSettings?: CaptionSettingsHolder;
   quota?: QuotaCounter;
+  /** Access levels. Default: read from PITUBE_ACCESS_ENFORCE and PITUBE_KEY_<LEVEL>. */
+  access?: AccessConfig;
 }
 
 const THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024;
@@ -45,8 +48,24 @@ export function registerRoutes(
     done(null, body);
   });
 
-  // Optional simple API key authentication for writes
-  if (apiKey) {
+  // Access levels (docs/access-levels in piecosystem). `off` serves everything as before.
+  const access = options.access ?? readAccessConfig();
+  if (access.mode !== "off") {
+    app.addHook("onRequest", async (request, reply) => {
+      const pattern = request.routeOptions?.url ?? request.url.split("?")[0] ?? "";
+      if (PUBLIC_ROUTES.has(`${request.method} ${pattern}`)) return;
+      const decision = decide(request.method, pattern, request.headers.authorization, access.keys);
+      if (decision.allowed) return;
+      if (access.mode === "log") {
+        request.log.warn({ event: "access_would_refuse", route: `${request.method} ${pattern}`, required: decision.required, presented: decision.presented ?? null });
+        return;
+      }
+      return reply.code(decision.status).send({ error: decision.status === 401 ? "Unauthorized" : "Forbidden" });
+    });
+  }
+
+  // Legacy API key authentication for writes (PITUBE_API_KEY). In `on` mode the level keys decide instead.
+  if (apiKey && access.mode !== "on") {
     app.addHook("onRequest", async (request, reply) => {
       if (request.method === "GET" || request.url === "/health") {
         return; // open reads and health
