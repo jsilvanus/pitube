@@ -8,7 +8,8 @@
  * Env: PITUBE_URL (default http://127.0.0.1:<PITUBE_PORT or 3500>), PITUBE_API_KEY.
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.js";
 import { YouTubeAuth } from "./youtube/auth.js";
 import { CAPTION_FORMATS, downloadCaptions, type CaptionFormat } from "./captions/download.js";
@@ -282,7 +283,20 @@ async function main(argv: string[]): Promise<number> {
   return res.ok ? 0 : 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+/**
+ * True when this module is the script that was run. Compares real paths so that a symlink
+ * such as ~/.local/bin/pitube -> dist/cli.js still starts the CLI (a plain URL comparison did not).
+ */
+export function isMainModule(argv1: string | undefined, moduleUrl: string): boolean {
+  if (!argv1) return false;
+  try {
+    return realpathSync(argv1) === realpathSync(fileURLToPath(moduleUrl));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule(process.argv[1], import.meta.url)) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (err: unknown) => { console.error(err instanceof Error ? err.message : String(err)); process.exit(1); }
