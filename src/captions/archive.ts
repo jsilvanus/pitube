@@ -117,6 +117,11 @@ export class CaptionArchive {
     return this.dir !== null;
   }
 
+  /** The folder the files are written to (null when the archive is off). */
+  get folder(): string | null {
+    return this.dir;
+  }
+
   /** Path of the current session's files (null when none). Useful for logs and status. */
   currentFiles(): { jsonl: string; vtt: string } | null {
     if (!this.active) return null;

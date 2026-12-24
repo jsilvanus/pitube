@@ -31,6 +31,8 @@ export interface PitubeRoutesOptions {
   access?: AccessConfig;
   /** Caption archive folder (the files that /api/v1/captions/upload reads). Null or unset: upload disabled. */
   captionArchiveDir?: string | null;
+  /** Status of the S3 copy of the caption archive, shown in GET /api/v1/status as `captionCopy`. */
+  captionCopyStatus?: () => unknown;
   /** YouTube client for the caption-readiness routes. Unset: those routes answer 503. */
   youtube?: YouTubeClient;
 }
@@ -267,7 +269,10 @@ export function registerRoutes(
   // Overall pitube status
   app.get("/api/v1/status", async () => {
     const gwStatus = gatewayClient.getStatus();
-    return coordinator.getStatus(gwStatus.connected, gwStatus.lastEventAt, gwStatus.epoch);
+    return {
+      ...coordinator.getStatus(gwStatus.connected, gwStatus.lastEventAt, gwStatus.epoch),
+      captionCopy: options.captionCopyStatus?.() ?? null,
+    };
   });
 
   // Coordinator mode (off | on_staging | on_live | auto)

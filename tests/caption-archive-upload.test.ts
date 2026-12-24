@@ -30,6 +30,10 @@ describe("caption archive S3 copy through pistorage", () => {
           res.writeHead(503).end();
           return;
         }
+        if (req.method !== "PUT") {
+          res.writeHead(404).end(); // HEAD: pistorage does not have the file yet
+          return;
+        }
         got.push({ path: req.url!, auth: req.headers.authorization, type: req.headers["content-type"] as string, body: data });
         res.writeHead(201).end("{}");
       });
