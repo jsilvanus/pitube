@@ -1,3 +1,4 @@
+import { broadcastReadiness } from "./broadcast-readiness.js";
 import { broadcastDelayFromEnv } from "./captions/timing.js";
 /**
  * Fastify app factory and service wiring for pitube.
@@ -169,6 +170,11 @@ export function buildApp(config: PitubeConfig): PitubeApp {
         broadcastId: current?.id ?? null,
         title: current?.title ?? null,
         lifecycleState: state,
+        broadcast: broadcastReadiness({
+          selected: current,
+          lifecycle: state,
+          streamHealth: coordinator.getStreamHealth(),
+        }),
       };
     },
   });

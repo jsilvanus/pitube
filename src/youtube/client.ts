@@ -13,6 +13,7 @@ import type {
 } from "./types.js";
 import type { BroadcastPrivacy, BroadcastState, BroadcastSummary, StreamHealth } from "../types.js";
 import type { QuotaCounter } from "./quota.js";
+import { captionDiff } from "../captions/prepare.js";
 
 const DEFAULT_API_BASE = "https://youtube.googleapis.com/youtube/v3";
 
@@ -362,6 +363,8 @@ export class YouTubeClient {
       watchUrl: `https://www.youtube.com/watch?v=${item.id}`,
       streamId: item.contentDetails?.boundStreamId,
       monitorStream: item.contentDetails?.monitorStream?.enableMonitorStream ?? false,
+      // Judged from the list already read; no extra call. Same rule as the caption check before a broadcast.
+      captionsReady: captionDiff(item).fields.length === 0,
     };
   }
 }
