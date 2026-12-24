@@ -128,6 +128,8 @@ export interface PrepareDeps {
   /** Selects one broadcast by id. */
   select: (id: string) => Promise<unknown>;
   update: (id: string, settings: BroadcastSettings) => Promise<unknown>;
+  /** The video's defaultLanguage as YouTube has it now (undefined when not set). */
+  getLanguage: (broadcastId: string) => Promise<string | undefined>;
   setLanguage: (language: string, broadcastId: string) => Promise<unknown>;
   setOffset: (offsetMs: number) => void;
   setSounds: (enabled: boolean) => void;
@@ -178,8 +180,11 @@ export async function prepareNextBroadcast(deps: PrepareDeps, language = "fi"): 
     }
   }
 
+  // Write the language only when it differs, so a prepared broadcast is not edited again and again.
   try {
-    await deps.setLanguage(language, next.id);
+    if ((await deps.getLanguage(next.id)) !== language) {
+      await deps.setLanguage(language, next.id);
+    }
   } catch (err: unknown) {
     return { ok: false, action: "failed", ...base, reason: `language failed: ${errorText(err)}` };
   }
