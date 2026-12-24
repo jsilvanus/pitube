@@ -18,6 +18,10 @@ export interface CaptionTiming {
   /** Auditor queue wait and transcribe time in ms (auditor clock durations). */
   auditorQueueMs: number | null;
   auditorTranscribeMs: number | null;
+  /** When pivoice sent the POST with the utterance's last sound (pivoice clock = Pi clock, epoch ms). */
+  sentToAuditorAt: number | null;
+  /** Speech start to that send (ms): how long before the sound left pivoice. */
+  sentToAuditorLagMs: number | null;
   /** When the POST to YouTube was sent and answered (epoch ms, Pi clock). */
   sentToYouTubeAt: number | null;
   acceptedAt: number | null;
@@ -35,6 +39,7 @@ export interface CaptionTimingInput {
   startedAt?: number | null;
   receivedAt?: number | null;
   auditorTiming?: { queueMs: number; transcribeMs: number } | null;
+  sentToAuditorAt?: number | null;
   postSentAt?: number | null;
   postAnsweredAt?: number | null;
   ok: boolean;
@@ -47,6 +52,7 @@ export function captionTiming(input: CaptionTimingInput): CaptionTiming {
   const spokenAt = num(input.startedAt);
   const receivedByPiAt = num(input.receivedAt);
   const sentToYouTubeAt = num(input.postSentAt);
+  const sentToAuditorAt = num(input.sentToAuditorAt);
   const acceptedAt = input.ok ? num(input.postAnsweredAt) : null;
   const diff = (a: number | null, b: number | null) => (a === null || b === null ? null : a - b);
   return {
@@ -54,6 +60,8 @@ export function captionTiming(input: CaptionTimingInput): CaptionTiming {
     receivedByPiAt,
     auditorQueueMs: input.auditorTiming ? input.auditorTiming.queueMs : null,
     auditorTranscribeMs: input.auditorTiming ? input.auditorTiming.transcribeMs : null,
+    sentToAuditorAt,
+    sentToAuditorLagMs: diff(sentToAuditorAt, spokenAt),
     sentToYouTubeAt,
     acceptedAt,
     broadcastDelayMs: input.broadcastDelayMs,
@@ -91,6 +99,7 @@ export interface TimingSummary {
   captions: number;
   piReceiveLagMs: StepSummary;
   piSendLagMs: StepSummary;
+  sentToAuditorLagMs: StepSummary;
   auditorQueueMs: StepSummary;
   auditorTranscribeMs: StepSummary;
   /** Worst = smallest margin left (the lowest value). */
@@ -103,6 +112,7 @@ export function summarizeTiming(rows: CaptionTiming[]): TimingSummary {
     captions: rows.length,
     piReceiveLagMs: stepSummary(pick((r) => r.piReceiveLagMs), true),
     piSendLagMs: stepSummary(pick((r) => r.piSendLagMs), true),
+    sentToAuditorLagMs: stepSummary(pick((r) => r.sentToAuditorLagMs), true),
     auditorQueueMs: stepSummary(pick((r) => r.auditorQueueMs), true),
     auditorTranscribeMs: stepSummary(pick((r) => r.auditorTranscribeMs), true),
     youtubeMarginMs: stepSummary(pick((r) => r.youtubeMarginMs), false),

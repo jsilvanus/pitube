@@ -69,6 +69,8 @@ export interface GatewayTranscriptEvent {
   receivedAt?: number;
   /** The auditor's queue and transcribe durations in ms (auditor clock; optional). */
   auditorTiming?: { queueMs: number; transcribeMs: number } | null;
+  /** Client (pivoice) clock, epoch ms: when the POST with the utterance's last sound was sent (optional). */
+  sentToAuditorMs?: number | null;
 }
 
 /** pigateway `sound.music` event: the music detector changed state. `at` is pivoice's capture clock (ms). */
