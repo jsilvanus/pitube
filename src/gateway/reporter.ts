@@ -15,6 +15,7 @@ export interface GatewayStatusReporterOptions {
     broadcastId?: string | null;
     title?: string | null;
     lifecycleState?: GatewayYoutubeStatusPayload["lifecycleState"];
+    broadcast?: GatewayYoutubeStatusPayload["broadcast"];
   };
   fetchFn?: typeof fetch;
 }
@@ -65,6 +66,7 @@ export class GatewayStatusReporter {
       ...(current.broadcastId !== undefined ? { broadcastId: current.broadcastId } : {}),
       ...(current.title !== undefined ? { title: current.title } : {}),
       ...(current.lifecycleState !== undefined ? { lifecycleState: current.lifecycleState } : {}),
+      ...(current.broadcast !== undefined ? { broadcast: current.broadcast } : {}),
       checkedAt: Date.now(),
       ttlMs: this.ttlMs,
     };

@@ -1,3 +1,4 @@
+import type { BroadcastReadiness } from "./broadcast-readiness.js";
 import type { BroadcastSettings } from "./youtube/types.js";
 /**
  * Core domain types for pitube.
@@ -25,6 +26,8 @@ export interface BroadcastSummary {
   streamId?: string;
   /** True when YouTube requires the testing state before live. */
   monitorStream?: boolean;
+  /** Set from the list that is already read: true when the caption settings match what pitube needs. */
+  captionsReady?: boolean;
 }
 
 /** Result of setting a video's language (snippet.defaultLanguage / defaultAudioLanguage). */
@@ -87,6 +90,8 @@ export interface GatewayYoutubeStatusPayload {
   broadcastId?: string | null;
   title?: string | null;
   lifecycleState?: BroadcastState;
+  /** Readiness of the selected broadcast (see broadcast-readiness.ts). */
+  broadcast?: BroadcastReadiness;
   checkedAt: number;
   ttlMs: number;
 }
