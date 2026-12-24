@@ -940,7 +940,7 @@
     "/api/v1/captions/correct-upcoming": {
       "post": {
         "operationId": "captions-correct-upcoming",
-        "summary": "Correct the caption settings of every upcoming broadcast (not live, not complete): closed captions on, HTTP POST, normal latency, 30 s delay. Writes only the settings that differ; title, times, privacy, thumbnail and stream binding are kept. Idempotent",
+        "summary": "Correct the caption settings of every upcoming broadcast (not live, not complete): closed captions on, HTTP POST, normal latency, 30 s delay. Writes only the settings that differ; title, times, privacy, thumbnail and stream binding are kept. A refused broadcast is reported as failed and the others still run (502 when any failed). Idempotent",
         "responses": {
           "200": {
             "description": "OK"
@@ -954,7 +954,7 @@
     "/api/v1/captions/prepare-next": {
       "post": {
         "operationId": "captions-prepare-next",
-        "summary": "Get the next broadcast ready: select it (auto, within 6 h; never while one is live), language fi, caption offset 0, sound captions on, then read back and check. Returns checks; 409 when a check fails. Idempotent",
+        "summary": "Get the broadcast that starts next ready. Picks the earliest upcoming one (not the one selected earlier); acts only when it starts within 90 min. Corrects its caption settings, selects it, language fi, offset 0, sound captions on, then reads back. Answers nothing_upcoming, not_due or skipped_live (ok) when there is nothing to do; 409 when a check or a YouTube change fails. Never changes anything while a broadcast is live. Idempotent",
         "responses": {
           "200": {
             "description": "OK"

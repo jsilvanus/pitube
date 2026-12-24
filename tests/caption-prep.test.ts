@@ -3,104 +3,163 @@ import assert from "node:assert/strict";
 import { captionDiff, correctUpcomingCaptions, prepareNextBroadcast, type PrepareDeps } from "../src/captions/prepare.ts";
 import type { LiveBroadcastResource } from "../src/youtube/types.ts";
 
-function item(id: string, state: string, cd: Record<string, unknown> = {}): LiveBroadcastResource {
-  return {
-    kind: "youtube#liveBroadcast",
-    id,
-    snippet: { title: `T ${id}`, scheduledStartTime: "2026-12-24T19:00:00Z" },
-    status: { lifeCycleStatus: state, privacyStatus: "unlisted" },
-    contentDetails: cd,
-  } as unknown as LiveBroadcastResource;
-}
-
 const GOOD = {
   enableClosedCaptions: true,
   closedCaptionsType: "closedCaptionsHttpPost",
   latencyPreference: "normal",
   monitorStream: { enableMonitorStream: true, broadcastStreamDelayMs: 30000 },
 };
+const at = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
+const iso = (ms: number) => new Date(ms).toISOString();
 
-test("captionDiff is empty when the settings already match", () => {
-  assert.deepEqual(captionDiff(item("a", "ready", GOOD)).fields, []);
-});
+function item(id: string, state: string, startMs: number, cd: Record<string, unknown> = GOOD, title = `Messu ${id}`): LiveBroadcastResource {
+  return {
+    kind: "youtube#liveBroadcast",
+    id,
+    snippet: { title, scheduledStartTime: iso(startMs) },
+    status: { lifeCycleStatus: state, privacyStatus: "unlisted" },
+    contentDetails: cd,
+  } as unknown as LiveBroadcastResource;
+}
 
-test("captionDiff lists only the settings that differ", () => {
-  const d = captionDiff(item("a", "ready", { ...GOOD, latencyPreference: "low" }));
+test("captionDiff: empty when matching, lists only what differs", () => {
+  assert.deepEqual(captionDiff(item("a", "ready", 0)).fields, []);
+  const d = captionDiff(item("a", "ready", 0, { ...GOOD, latencyPreference: "low" }));
   assert.deepEqual(d.fields, ["latencyPreference"]);
   assert.deepEqual(d.settings, { latencyPreference: "normal" });
 });
 
-test("correctUpcomingCaptions writes only broadcasts that differ, skips live and complete ones", async () => {
-  const writes: Array<[string, unknown]> = [];
+test("correct-upcoming writes only what differs, skips live and complete", async () => {
+  const writes: string[] = [];
   const results = await correctUpcomingCaptions({
     listUpcoming: async () => [
-      item("ok", "ready", GOOD),
-      item("bad", "created", { ...GOOD, enableClosedCaptions: false }),
-      item("live", "live", {}),
-      item("done", "complete", {}),
+      item("ok", "ready", 0),
+      item("bad", "created", 0, { ...GOOD, enableClosedCaptions: false }),
+      item("live", "live", 0, {}),
+      item("done", "complete", 0, {}),
     ],
-    update: async (id, s) => { writes.push([id, s]); },
+    update: async (id) => { writes.push(id); },
   });
-  assert.deepEqual(writes, [["bad", { enableClosedCaptions: true }]]);
+  assert.deepEqual(writes, ["bad"]);
   assert.deepEqual(results.map((r) => [r.id, r.action]), [["ok", "unchanged"], ["bad", "updated"], ["live", "skipped"], ["done", "skipped"]]);
 });
 
-test("correctUpcomingCaptions is idempotent: a second run writes nothing", async () => {
-  let state = [item("a", "ready", {})];
+test("correct-upcoming: a refused broadcast (testing state) does not stop the others", async () => {
+  const writes: string[] = [];
+  const results = await correctUpcomingCaptions({
+    listUpcoming: async () => [
+      item("t1", "testing", 0, {}),
+      item("t2", "ready", 0, {}),
+      item("t3", "created", 0, {}),
+    ],
+    update: async (id) => {
+      if (id === "t1") throw new Error("liveBroadcastUpdateNotAllowed: testing");
+      writes.push(id);
+    },
+  });
+  assert.deepEqual(writes, ["t2", "t3"]);
+  assert.equal(results.find((r) => r.id === "t1")!.action, "failed");
+  assert.match(results.find((r) => r.id === "t1")!.reason!, /testing/);
+  assert.equal(results.find((r) => r.id === "t3")!.action, "updated");
+});
+
+test("correct-upcoming is idempotent: a second run writes nothing", async () => {
+  let state = [item("a", "ready", 0, {})];
   const writes: string[] = [];
   const deps = {
     listUpcoming: async () => state,
-    update: async (id: string) => { writes.push(id); state = [item(id, "ready", GOOD)]; },
+    update: async (id: string) => { writes.push(id); state = [item(id, "ready", 0, GOOD)]; },
   };
   await correctUpcomingCaptions(deps);
   await correctUpcomingCaptions(deps);
   assert.deepEqual(writes, ["a"]);
 });
 
-function prepDeps(over: Partial<PrepareDeps> = {}, cd: Record<string, unknown> = GOOD) {
-  const calls: string[] = [];
+// Fake world for prepare-next: broadcasts, the selected id, and what was written.
+function world(now: number, upcoming: LiveBroadcastResource[], opts: { live?: string[]; selected?: string | null; refuse?: string } = {}) {
+  const log: string[] = [];
+  let selected: string | null = opts.selected ?? null;
   let offset = 5000;
   let sounds = false;
+  const store = new Map(upcoming.map((u) => [u.id, u]));
   const deps: PrepareDeps = {
-    listLive: async () => [],
-    selectedId: () => null,
-    selectAuto: async () => { calls.push("select"); return { id: "next", title: "Sunnuntai", privacy: "unlisted", status: "ready", embedUrl: "" }; },
-    setLanguage: async (l, id) => { calls.push(`lang ${l} ${id}`); },
-    setOffset: (ms) => { calls.push(`offset ${ms}`); offset = ms; },
-    setSounds: (e) => { calls.push(`sounds ${e}`); sounds = e; },
-    readBack: async () => item("next", "ready", cd),
+    now: () => now,
+    listLive: async () => (opts.live ?? []).map((id) => ({ id, title: id, privacy: "public", status: "live", embedUrl: "" })),
+    listUpcoming: async () => [...store.values()],
+    selectedId: () => selected,
+    select: async (id) => { log.push(`select ${id}`); selected = id; },
+    update: async (id, s) => {
+      if (opts.refuse === id) throw new Error("liveBroadcastUpdateNotAllowed");
+      log.push(`update ${id} ${Object.keys(s).join(",")}`);
+      const cur = store.get(id)!;
+      store.set(id, item(id, cur.status.lifeCycleStatus, Date.parse(cur.snippet.scheduledStartTime!), GOOD));
+    },
+    setLanguage: async (l, id) => { log.push(`lang ${l} ${id}`); },
+    setOffset: (ms) => { log.push(`offset ${ms}`); offset = ms; },
+    setSounds: (e) => { log.push(`sounds ${e}`); sounds = e; },
+    readBack: async (id) => store.get(id) ?? null,
     offsetMs: () => offset,
     soundsEnabled: () => sounds,
-    ...over,
   };
-  return { deps, calls };
+  return { deps, log, get selected() { return selected; } };
 }
 
-test("prepareNextBroadcast selects, sets fi, offset 0 and sounds on, then verifies", async () => {
-  const { deps, calls } = prepDeps();
-  const r = await prepareNextBroadcast(deps);
+test("Sunday 10:00 mass: at 08:30 the mass is prepared (corrected, selected, fi, offset 0, sounds on)", async () => {
+  const mass = item("mass10", "created", at(2026, 12, 27, 10), { ...GOOD, latencyPreference: "low" });
+  const w = world(at(2026, 12, 27, 8, 30), [mass]);
+  const r = await prepareNextBroadcast(w.deps);
   assert.equal(r.ok, true);
   assert.equal(r.action, "prepared");
-  assert.deepEqual(calls, ["select", "lang fi next", "offset 0", "sounds true"]);
+  assert.equal(r.broadcastId, "mass10");
+  assert.deepEqual(r.corrected, ["latencyPreference"]);
+  assert.deepEqual(w.log, ["update mass10 latencyPreference", "select mass10", "lang fi mass10", "offset 0", "sounds true"]);
 });
 
-test("prepareNextBroadcast never selects or writes while a broadcast is live", async () => {
-  const { deps, calls } = prepDeps({ listLive: async () => [{ id: "live1", title: "Messu", privacy: "public", status: "live", embedUrl: "" }] });
-  const r = await prepareNextBroadcast(deps);
+test("Sunday 10:00 mass: at 06:00 it is not due yet, and nothing is written", async () => {
+  const w = world(at(2026, 12, 27, 6, 0), [item("mass10", "ready", at(2026, 12, 27, 10), {})]);
+  const r = await prepareNextBroadcast(w.deps);
+  assert.equal(r.action, "not_due");
+  assert.deepEqual(w.log, []);
+});
+
+test("a day without services: nothing_upcoming is ok and writes nothing", async () => {
+  const w = world(at(2026, 12, 28, 12, 0), []);
+  const r = await prepareNextBroadcast(w.deps);
+  assert.equal(r.ok, true);
+  assert.equal(r.action, "nothing_upcoming");
+  assert.deepEqual(w.log, []);
+});
+
+test("16:00 and 22:00 pair: at 14:30 the 16:00 one is chosen, at 20:30 the 22:00 one, even though 16:00 was selected", async () => {
+  const four = item("s16", "ready", at(2026, 12, 24, 16), GOOD);
+  const ten = item("s22", "ready", at(2026, 12, 24, 22), GOOD);
+  const early = world(at(2026, 12, 24, 14, 30), [four, ten], { selected: "s22" });
+  const r1 = await prepareNextBroadcast(early.deps);
+  assert.equal(r1.broadcastId, "s16");
+  assert.equal(early.selected, "s16");
+
+  // 16:00 has ended (no longer upcoming); at 20:30 the 22:00 one is next
+  const late = world(at(2026, 12, 24, 20, 30), [ten], { selected: "s16" });
+  const r2 = await prepareNextBroadcast(late.deps);
+  assert.equal(r2.broadcastId, "s22", "22:00 is exactly 90 min away at 20:30: inside the window");
+  assert.equal(late.selected, "s22");
+  const tooEarly = world(at(2026, 12, 24, 20, 29), [ten], { selected: "s16" });
+  assert.equal((await prepareNextBroadcast(tooEarly.deps)).action, "not_due");
+});
+
+test("a live broadcast that overruns: nothing is selected or written while it is live", async () => {
+  const next = item("s17", "ready", at(2026, 12, 24, 17, 30), {});
+  const w = world(at(2026, 12, 24, 16, 40), [next], { live: ["s16"], selected: "s16" });
+  const r = await prepareNextBroadcast(w.deps);
   assert.equal(r.action, "skipped_live");
-  assert.deepEqual(calls, []);
+  assert.equal(r.broadcastId, "s16");
+  assert.deepEqual(w.log, []);
 });
 
-test("prepareNextBroadcast reports failure when YouTube read-back does not match", async () => {
-  const { deps } = prepDeps({}, { ...GOOD, latencyPreference: "low" });
-  const r = await prepareNextBroadcast(deps);
+test("a refused caption update for the next broadcast fails the run with the reason", async () => {
+  const w = world(at(2026, 12, 27, 9, 0), [item("mass10", "testing", at(2026, 12, 27, 10), {})], { refuse: "mass10" });
+  const r = await prepareNextBroadcast(w.deps);
   assert.equal(r.ok, false);
-  assert.equal(r.checks.captionsOk, false);
-});
-
-test("prepareNextBroadcast reports failure when no upcoming broadcast exists", async () => {
-  const { deps } = prepDeps({ selectAuto: async () => { throw new Error("No upcoming broadcast within 6 hours of now; select one by id"); } });
-  const r = await prepareNextBroadcast(deps);
-  assert.equal(r.ok, false);
-  assert.match(r.reason ?? "", /No upcoming broadcast/);
+  assert.match(r.reason ?? "", /caption update refused/);
+  assert.deepEqual(w.log, []);
 });
