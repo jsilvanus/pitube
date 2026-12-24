@@ -45,3 +45,10 @@ test("broadcast delay: default 30 s, overridable by env", () => {
   assert.equal(broadcastDelayFromEnv({ PITUBE_BROADCAST_DELAY_MS: "20000" }), 20_000);
   assert.equal(broadcastDelayFromEnv({ PITUBE_BROADCAST_DELAY_MS: "x" }), 30_000);
 });
+
+test("timing block: sent-to-auditor time comes from the client's send header, lag from speech start", () => {
+  const t = captionTiming({ startedAt: 1000, sentToAuditorAt: 1800, postSentAt: 2000, postAnsweredAt: 2100, ok: true, broadcastDelayMs: 30_000 });
+  assert.equal(t.sentToAuditorAt, 1800);
+  assert.equal(t.sentToAuditorLagMs, 800);
+  assert.equal(captionTiming({ startedAt: 1000, ok: true, broadcastDelayMs: 30_000 }).sentToAuditorLagMs, null);
+});

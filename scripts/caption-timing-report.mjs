@@ -9,6 +9,9 @@
  * VAD column: the latest pivoice vad_open.startMs at or before the utterance's startedAt + 1 s, shown as
  * "ms before startedAt" (positive = the voice-activity open came earlier than the utterance start).
  * Times: epoch ms from the records; "post-start" = postSentAt - startedAt, in seconds.
+ * sent-to-auditor: pivoice's send time, carried on the transcript (pitube caption_post.sentToAuditorMs).
+ * auditor-queue / auditor-transcribe: the auditor's own durations (its clock; never mixed with the Pi's).
+ * yt-margin: estimated seconds of the broadcast delay left when YouTube accepted the text (negative = late).
  */
 
 const argv = process.argv.slice(2);
@@ -73,6 +76,12 @@ const rows = posts.map((post) => {
     bodyTimestamp: post.bodyTimestamp ?? null,
     postSentAt: post.postSentAt ?? null,
     postMinusStartS: startedAt !== null && post.postSentAt ? Number(((post.postSentAt - startedAt) / 1000).toFixed(2)) : null,
+    // Sent to the auditor: pivoice's send time travels with the transcript (post.sentToAuditorMs); the
+    // pivoice timing log is only a fallback for captions made before that.
+    sentToAuditorAt: post.sentToAuditorMs ?? pv?.sentToAuditorAt ?? null,
+    auditorQueueMs: post.auditorTiming?.queueMs ?? null,
+    auditorTranscribeMs: post.auditorTiming?.transcribeMs ?? null,
+    youtubeMarginS: post.timing?.youtubeMarginMs == null ? null : Number((post.timing.youtubeMarginMs / 1000).toFixed(2)),
     status: post.status ?? null,
     ok: post.ok ?? null,
     textHashMatch: hashOk,
@@ -82,9 +91,9 @@ const rows = posts.map((post) => {
 if (asJson) {
   console.log(JSON.stringify(rows, null, 2));
 } else {
-  const header = ["auditorSeq", "vad-before-wallStart(ms)", "wallStart", "startedAt", "gateway-rx", "pitube-rx", "bodyTimestamp", "postSentAt", "post-start(s)", "status", "hash"];
+  const header = ["auditorSeq", "vad-before-wallStart(ms)", "wallStart", "startedAt", "sent-to-auditor", "auditor-queue(ms)", "auditor-transcribe(ms)", "gateway-rx", "pitube-rx", "bodyTimestamp", "postSentAt", "post-start(s)", "yt-margin(s)", "status", "hash"];
   const cell = (v) => (v === null || v === undefined ? "-" : String(v));
-  const table = rows.map((r) => [r.auditorSeq, r.vadMsBeforeStart, r.wallStart, r.startedAt, r.gatewayReceivedAt, r.pituberReceivedAt, r.bodyTimestamp, r.postSentAt, r.postMinusStartS, r.status, r.textHashMatch === null ? "-" : r.textHashMatch ? "ok" : "MISMATCH"].map(cell));
+  const table = rows.map((r) => [r.auditorSeq, r.vadMsBeforeStart, r.wallStart, r.startedAt, r.sentToAuditorAt, r.auditorQueueMs, r.auditorTranscribeMs, r.gatewayReceivedAt, r.pituberReceivedAt, r.bodyTimestamp, r.postSentAt, r.postMinusStartS, r.youtubeMarginS, r.status, r.textHashMatch === null ? "-" : r.textHashMatch ? "ok" : "MISMATCH"].map(cell));
   const widths = header.map((h, i) => Math.max(h.length, ...table.map((row) => row[i].length)));
   const line = (cols) => cols.map((c, i) => c.padEnd(widths[i])).join("  ");
   console.log(line(header));
