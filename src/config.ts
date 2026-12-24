@@ -60,6 +60,13 @@ export interface PitubeConfig {
   /** Startup state of the timing log (PITUBE_TIMING_LOG=1; default off). Switched at runtime via the API. */
   timingLog: boolean;
 
+  /** pistorage base URL for the S3 copy of the caption archive (PITUBE_PISTORAGE_URL; unset disables). */
+  pistorageUrl: string | null;
+  /** pistorage API key (PITUBE_PISTORAGE_API_KEY). Never logged. */
+  pistorageApiKey: string | null;
+  /** How often changed caption files are copied to pistorage (PITUBE_CAPTION_UPLOAD_SECONDS, default 60). */
+  captionUploadSeconds: number;
+
   /** Folder for the caption archive (every sent caption, as sent and as WebVTT). Null when disabled (PITUBE_CAPTION_ARCHIVE=0). */
   captionArchiveDir: string | null;
 }
@@ -123,6 +130,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PitubeConfig {
     statusIntervalMs: Number.isFinite(statusIntervalMs) && statusIntervalMs >= 1000 ? statusIntervalMs : 5000,
     statusTtlMs: Number.isFinite(statusTtlMs) && statusTtlMs >= 1000 ? statusTtlMs : 15000,
     timingLog: /^(1|true|yes)$/i.test(env.PITUBE_TIMING_LOG ?? ""),
+    pistorageUrl: env.PITUBE_PISTORAGE_URL?.trim().replace(/\/+$/, "") || null,
+    pistorageApiKey: env.PITUBE_PISTORAGE_API_KEY?.trim() || null,
+    captionUploadSeconds: Math.max(10, parseInt(env.PITUBE_CAPTION_UPLOAD_SECONDS || "60", 10) || 60),
     captionArchiveDir:
       env.PITUBE_CAPTION_ARCHIVE === "0"
         ? null

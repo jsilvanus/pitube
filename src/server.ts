@@ -21,6 +21,7 @@ import { CaptionSettingsHolder, defaultCaptionSettings, type CaptionSettings } f
 import { MusicCaptioner } from "./captions/music.js";
 import { SoundTagCaptioner } from "./captions/sound-tags.js";
 import { CaptionArchive } from "./captions/archive.js";
+import { CaptionArchiveUploader } from "./captions/archive-upload.js";
 
 export interface PitubeApp {
   server: FastifyInstance;
@@ -186,11 +187,23 @@ export function buildApp(config: PitubeConfig): PitubeApp {
   });
 
   let authTimer: ReturnType<typeof setInterval> | null = null;
+  // S3 copy of the caption archive through pistorage (off unless PITUBE_PISTORAGE_URL is set).
+  const archiveUploader =
+    config.pistorageUrl && config.pistorageApiKey && captionArchive.enabled
+      ? new CaptionArchiveUploader({
+          archive: captionArchive,
+          baseUrl: config.pistorageUrl,
+          apiKey: config.pistorageApiKey,
+          intervalMs: config.captionUploadSeconds * 1000,
+          onError: (message) => console.warn(`pitube: ${message}`),
+        })
+      : null;
 
   const start = async () => {
     await server.listen({ port: config.port, host: config.host });
     gatewayClient.start();
     statusReporter.start();
+    archiveUploader?.start();
     if (ytAuth && config.authCheckIntervalMs > 0) {
       void ytAuth.check();
       authTimer = setInterval(() => void ytAuth.check(), config.authCheckIntervalMs);
@@ -205,6 +218,7 @@ export function buildApp(config: PitubeConfig): PitubeApp {
   const stop = async () => {
     if (authTimer) clearInterval(authTimer);
     statusReporter.stop();
+    archiveUploader?.stop();
     gatewayClient.stop();
     musicCaptioner.stop();
     coordinator.stop();
