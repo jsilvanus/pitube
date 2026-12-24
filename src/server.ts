@@ -93,6 +93,10 @@ export function buildApp(config: PitubeConfig): PitubeApp {
   });
   const soundTagCaptioner = new SoundTagCaptioner({
     settings: () => captionSettings.get().sounds,
+    musicText: () => {
+      const music = captionSettings.get().music;
+      return music.enabled ? music.text : null;
+    },
     stampFor: (at) => captionPipeline.stampFor(at),
     send: (text, stampMs, meta) => captionPipeline.sendCaption(text, stampMs, meta),
   });
