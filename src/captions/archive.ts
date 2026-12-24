@@ -96,6 +96,8 @@ export class CaptionArchive {
   private readonly dir: string | null;
   private readonly onError?: (message: string) => void;
   private active: ActiveSession | null = null;
+  /** Base paths of every session started in this process (oldest first). */
+  private readonly sessions: string[] = [];
   private queue: Promise<void> = Promise.resolve();
   private errorReported = false;
 
@@ -114,12 +116,18 @@ export class CaptionArchive {
     return { jsonl: `${this.active.file}.jsonl`, vtt: `${this.active.file}.vtt` };
   }
 
+  /** Base paths (without extension) of every session of this process, for the S3 copy. */
+  sessionBases(): string[] {
+    return [...this.sessions];
+  }
+
   /** Starts a new session: a new pair of files with a header. */
   startSession(info: CaptionSessionInfo, now: number = Date.now()): void {
     if (!this.dir) return;
     const stamp = new Date(now).toISOString().replace(/[:.]/g, "-");
     const file = path.join(this.dir, `${stamp}_${safeName(info.broadcastId ?? "none")}`);
     this.active = { file, info };
+    this.sessions.push(file);
     const header = {
       type: "session",
       broadcastId: info.broadcastId,
