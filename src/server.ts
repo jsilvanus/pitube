@@ -20,6 +20,7 @@ import { TimingLog } from "./timing-log.js";
 import { CaptionSettingsHolder, defaultCaptionSettings, type CaptionSettings } from "./captions/settings.js";
 import { MusicCaptioner } from "./captions/music.js";
 import { SoundTagCaptioner } from "./captions/sound-tags.js";
+import { CaptionArchive } from "./captions/archive.js";
 
 export interface PitubeApp {
   server: FastifyInstance;
@@ -77,12 +78,17 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     (settings: CaptionSettings) => stateStore.saveSettings(settings)
   );
 
-  // 3. Caption Pipeline
+  // 3. Caption Pipeline (with the caption archive: every sent caption is kept on disk)
+  const captionArchive = new CaptionArchive({
+    dir: config.captionArchiveDir,
+    onError: (message) => console.warn(`pitube: ${message}`),
+  });
   const captionPipeline = new CaptionPipeline({
     youtubeDelayMs: config.youtubeDelayMs,
     staleCaptionMs: config.staleCaptionMs,
     settings: captionSettings,
     timing,
+    archive: captionArchive,
   });
   const soundTagCaptioner = new SoundTagCaptioner({
     settings: () => captionSettings.get().sounds,

@@ -10,6 +10,7 @@ import type { CaptionStats, GatewayTranscriptEvent } from "../types.js";
 import type { TimingLog } from "../timing-log.js";
 import { textHash } from "../timing-log.js";
 import type { CaptionSettingsHolder } from "./settings.js";
+import type { CaptionArchive, CaptionSessionInfo } from "./archive.js";
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
@@ -21,6 +22,8 @@ export interface CaptionPipelineOptions {
   /** Runtime settings (offset). Without it the offset is 0. */
   settings?: CaptionSettingsHolder;
   timing?: TimingLog;
+  /** Keeps every sent caption (as sent and as WebVTT). Errors never stop sending. */
+  archive?: CaptionArchive;
 }
 
 export class CaptionPipeline {
@@ -30,6 +33,7 @@ export class CaptionPipeline {
   private readonly now: () => number;
   private readonly settings?: CaptionSettingsHolder;
   private readonly timing?: TimingLog;
+  private readonly archive?: CaptionArchive;
 
   private currentEpoch: string | null = null;
   private lastSeq: number = -1;
@@ -42,9 +46,11 @@ export class CaptionPipeline {
     this.now = options.now ?? Date.now;
     this.settings = options.settings;
     this.timing = options.timing;
+    this.archive = options.archive;
   }
 
-  setSender(sender: LiveCaptionSender | null): void {
+  /** `session` starts a new caption archive session (one per live sender). */
+  setSender(sender: LiveCaptionSender | null, session?: CaptionSessionInfo): void {
     if (this.sender && this.sender !== sender) {
       this.sender.stop();
     }
@@ -54,6 +60,9 @@ export class CaptionPipeline {
       void this.sender.syncClock().then((clock) => {
         if (clock) console.log(`pitube: YouTube clock offset ${clock.offsetMs} ms (rtt ${clock.rttMs} ms)`);
       });
+    }
+    if (this.sender && session) {
+      this.archive?.startSession(session);
     }
   }
 
@@ -162,6 +171,27 @@ export class CaptionPipeline {
     const sender = this.sender;
     const ok = await sender.send(text, stampMs);
     const last = sender.lastSend;
+    this.archive?.record({
+      kind: typeof meta.kind === "string" ? meta.kind : "speech",
+      sound: meta.kind === "sound" || meta.kind === "music",
+      ...(typeof meta.tag === "string" ? { tag: meta.tag } : {}),
+      text,
+      ytSeq: last?.ytSeq ?? -1,
+      bodyTimestamp: last?.bodyTimestamp ?? null,
+      body: last ? `${last.bodyTimestamp}\n${text}\n` : null,
+      stampMs,
+      offsetMs: this.getOffsetMs(),
+      delayMs: this.youtubeDelayMs,
+      ok,
+      statusCode: last?.statusCode ?? null,
+      ...(last?.error ? { error: last.error } : {}),
+      postSentAt: last?.postSentAt ?? null,
+      postAnsweredAt: last?.postAnsweredAt ?? null,
+      ...(typeof meta.gatewaySeq === "number" ? { gatewaySeq: meta.gatewaySeq } : {}),
+      ...(meta.auditorSeq !== undefined ? { auditorSeq: meta.auditorSeq as number | null } : {}),
+      ...(typeof meta.startedAt === "number" ? { startedAt: meta.startedAt } : {}),
+      ...(typeof meta.endedAt === "number" ? { endedAt: meta.endedAt } : {}),
+    });
     this.timing?.record("caption_post", {
       ...meta,
       stampMs,
