@@ -1,3 +1,4 @@
+import { broadcastDelayFromEnv } from "./captions/timing.js";
 /**
  * Fastify app factory and service wiring for pitube.
  */
@@ -86,6 +87,7 @@ export function buildApp(config: PitubeConfig): PitubeApp {
   });
   const captionPipeline = new CaptionPipeline({
     youtubeDelayMs: config.youtubeDelayMs,
+    broadcastDelayMs: broadcastDelayFromEnv(process.env),
     staleCaptionMs: config.staleCaptionMs,
     settings: captionSettings,
     timing,

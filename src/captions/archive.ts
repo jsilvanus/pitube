@@ -17,6 +17,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { summarizeTiming, type CaptionTiming } from "./timing.js";
 
 export type VideoStartSource = "youtube" | "go-live";
 
@@ -51,6 +52,8 @@ export interface CaptionArchiveEntry {
   auditorSeq?: number | null;
   startedAt?: number;
   endedAt?: number;
+  /** Per-caption timing block (speech captions; see timing.ts). */
+  timing?: CaptionTiming;
 }
 
 export interface CaptionArchiveOptions {
@@ -100,6 +103,8 @@ export class CaptionArchive {
   private readonly sessions: string[] = [];
   private queue: Promise<void> = Promise.resolve();
   private errorReported = false;
+  /** Timing rows of the current session, for its summary file. */
+  private timingRows: CaptionTiming[] = [];
 
   constructor(options: CaptionArchiveOptions) {
     this.dir = options.dir;
@@ -127,6 +132,7 @@ export class CaptionArchive {
     const stamp = new Date(now).toISOString().replace(/[:.]/g, "-");
     const file = path.join(this.dir, `${stamp}_${safeName(info.broadcastId ?? "none")}`);
     this.active = { file, info };
+    this.timingRows = [];
     this.sessions.push(file);
     const header = {
       type: "session",
@@ -150,6 +156,7 @@ export class CaptionArchive {
     const active = this.active;
     if (!this.dir || !active) return;
     const line = `${JSON.stringify({ type: "caption", at: new Date().toISOString(), ...entry })}\n`;
+    if (entry.timing) this.recordTiming(entry.timing);
     const cue: Cue | null =
       entry.ok && entry.body !== null
         ? {
@@ -166,6 +173,18 @@ export class CaptionArchive {
     this.enqueue(async () => {
       await fs.promises.appendFile(`${file}.jsonl`, line);
       if (vttCue) await fs.promises.appendFile(`${file}.vtt`, vttCue);
+    });
+  }
+
+  /** Adds one caption's timing to the session summary (<session>.timing.json, rewritten each time). */
+  recordTiming(timing: CaptionTiming): void {
+    const active = this.active;
+    if (!this.dir || !active) return;
+    this.timingRows.push(timing);
+    const summary = { type: "timing-summary", at: new Date().toISOString(), ...summarizeTiming(this.timingRows) };
+    const body = `${JSON.stringify(summary, null, 2)}\n`;
+    this.enqueue(async () => {
+      await fs.promises.writeFile(`${active.file}.timing.json`, body);
     });
   }
 
