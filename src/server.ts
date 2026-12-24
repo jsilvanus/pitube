@@ -22,7 +22,7 @@ import { CaptionSettingsHolder, defaultCaptionSettings, type CaptionSettings } f
 import { MusicCaptioner } from "./captions/music.js";
 import { SoundTagCaptioner } from "./captions/sound-tags.js";
 import { CaptionArchive } from "./captions/archive.js";
-import { CaptionArchiveUploader } from "./captions/archive-upload.js";
+import { CaptionArchiveUploader, captionCopyOff, type CaptionCopyStatus } from "./captions/archive-upload.js";
 
 export interface PitubeApp {
   server: FastifyInstance;
@@ -185,6 +185,7 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     quota,
     access: config.access,
     captionArchiveDir: config.captionArchiveDir,
+    captionCopyStatus: () => captionCopyStatus(),
     youtube: ytClient,
   });
   registerYouTubeOAuthRoutes(server, {
@@ -206,6 +207,16 @@ export function buildApp(config: PitubeConfig): PitubeApp {
           onError: (message) => console.warn(`pitube: ${message}`),
         })
       : null;
+  // Why the copy is off, when it is (shown in GET /api/v1/status as captionCopy). Never a secret.
+  const captionCopyStatus = (): CaptionCopyStatus => {
+    if (!captionArchive.enabled) return captionCopyOff("caption archive is off (PITUBE_CAPTION_ARCHIVE=0)");
+    if (!config.pistorageUrl) return captionCopyOff("S3 copy is off: PITUBE_PISTORAGE_URL is not set");
+    if (!config.pistorageApiKey) return captionCopyOff("S3 copy is OFF: PITUBE_PISTORAGE_API_KEY is missing");
+    return archiveUploader!.status();
+  };
+  if (config.pistorageUrl && !config.pistorageApiKey) {
+    console.warn("pitube: S3 copy of the caption archive is OFF: PITUBE_PISTORAGE_API_KEY is missing");
+  }
 
   const start = async () => {
     await server.listen({ port: config.port, host: config.host });
