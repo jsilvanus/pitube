@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { loadConfig } from "./config.js";
 import { YouTubeAuth } from "./youtube/auth.js";
 import { CAPTION_FORMATS, downloadCaptions, type CaptionFormat } from "./captions/download.js";
+import { uploadCaptions } from "./captions/upload.js";
 
 interface Param { name: string; in: string }
 export interface Operation {
@@ -171,6 +172,68 @@ export async function captionsDownloadCommand(args: string[]): Promise<number> {
   return 0;
 }
 
+/**
+ * pitube captions-upload <videoId> [--language fi] [--name <text>] [--session <file>]... [--offsetMs <n>]
+ *                        [--dry-run] [--draft] [--replace] [--dir <folder>]
+ * Uploads the archived captions of a video (every session of that broadcast, or the --session files)
+ * as one caption track. Runs here with the YouTube credentials from the environment, like
+ * captions-download; the running pitube is not needed. Nothing is uploaded automatically.
+ */
+export async function captionsUploadCommand(args: string[]): Promise<number> {
+  const videoId = args[0];
+  if (!videoId || videoId.startsWith("--")) {
+    console.error("usage: pitube captions-upload <videoId> [--language fi] [--name t] [--session f]... [--offsetMs n] [--dry-run] [--draft] [--replace] [--dir d]");
+    return 2;
+  }
+  const flag = (name: string): string | undefined => {
+    const i = args.indexOf(`--${name}`);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+  const has = (name: string): boolean => args.includes(`--${name}`);
+  const sessions: string[] = [];
+  args.forEach((a, i) => { if (a === "--session" && args[i + 1]) sessions.push(args[i + 1]!); });
+  const offsetRaw = flag("offsetMs");
+  const offsetMs = offsetRaw === undefined ? 0 : Number(offsetRaw);
+  if (!Number.isInteger(offsetMs)) {
+    console.error("--offsetMs must be an integer (milliseconds)");
+    return 2;
+  }
+  const config = loadConfig();
+  const dir = flag("dir") ?? config.captionArchiveDir;
+  if (!dir) {
+    console.error("the caption archive is disabled (PITUBE_CAPTION_ARCHIVE=0) and no --dir was given");
+    return 2;
+  }
+  if (!config.youtubeClientId || !config.youtubeClientSecret || !config.youtubeRefreshToken) {
+    console.error("YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET and YOUTUBE_REFRESH_TOKEN must be set in the environment");
+    return 1;
+  }
+  const auth = new YouTubeAuth({
+    clientId: config.youtubeClientId,
+    clientSecret: config.youtubeClientSecret,
+    refreshToken: config.youtubeRefreshToken,
+  });
+  try {
+    const result = await uploadCaptions({
+      videoId,
+      dir,
+      language: flag("language") ?? "fi",
+      name: flag("name") ?? "",
+      isDraft: has("draft"),
+      dryRun: has("dry-run"),
+      replace: has("replace"),
+      offsetMs,
+      sessions: sessions.length > 0 ? sessions : undefined,
+      auth,
+    });
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    return 1;
+  }
+}
+
 async function main(argv: string[]): Promise<number> {
   const [name, ...rest] = argv;
 
@@ -191,12 +254,14 @@ async function main(argv: string[]): Promise<number> {
   }
 
   if (name === "captions-download") return captionsDownloadCommand(rest);
+  if (name === "captions-upload") return captionsUploadCommand(rest);
 
   const ops = loadOperations();
   if (!name || name === "help" || name === "--help") {
     console.log("pitube <command>\n");
     console.log(`  ${"auth youtube".padEnd(24)} One-time YouTube consent steps`);
     console.log(`  ${"captions-download".padEnd(24)} Download a video's caption tracks to a file (read-only)`);
+    console.log(`  ${"captions-upload".padEnd(24)} Upload the archived captions of a video as a caption track (dry-run, draft, replace)`);
     for (const op of ops) console.log(`  ${op.operationId.padEnd(24)} ${op.summary ?? ""}`);
     return 0;
   }

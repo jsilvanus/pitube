@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import fastify from "fastify";
-import { buildAuthUrl, registerYouTubeOAuthRoutes, saveRefreshToken, YOUTUBE_SCOPE } from "../src/youtube/oauth.js";
+import { buildAuthUrl, registerYouTubeOAuthRoutes, saveRefreshToken, YOUTUBE_CONSENT_SCOPES, YOUTUBE_FORCE_SSL_SCOPE, YOUTUBE_SCOPE } from "../src/youtube/oauth.js";
 
 const REDIRECT = "http://localhost:3500/oauth/callback";
 
@@ -19,9 +19,10 @@ function setup(fetchImpl: typeof fetch, envFile: string) {
 }
 
 describe("YouTube OAuth consent", () => {
-  it("builds an offline, consent-forcing URL for the youtube scope", () => {
+  it("builds an offline, consent-forcing URL for the youtube and youtube.force-ssl scopes", () => {
     const url = new URL(buildAuthUrl("cid", REDIRECT, "st"));
-    assert.equal(url.searchParams.get("scope"), YOUTUBE_SCOPE);
+    assert.equal(url.searchParams.get("scope"), YOUTUBE_CONSENT_SCOPES);
+    assert.deepEqual(url.searchParams.get("scope")?.split(" "), [YOUTUBE_SCOPE, YOUTUBE_FORCE_SSL_SCOPE]);
     assert.equal(url.searchParams.get("access_type"), "offline");
     assert.equal(url.searchParams.get("prompt"), "consent");
     assert.equal(url.searchParams.get("redirect_uri"), REDIRECT);

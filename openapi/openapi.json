@@ -936,6 +936,72 @@
           }
         }
       }
+    },
+    "/api/v1/captions/upload": {
+      "post": {
+        "operationId": "captions-upload-api",
+        "summary": "Upload the archived captions of a video as one caption track (captions.insert; replace to update an existing track). Only when called. dryRun reads only. Default language fi, offsetMs 0",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "videoId"
+                ],
+                "properties": {
+                  "videoId": {
+                    "type": "string"
+                  },
+                  "language": {
+                    "type": "string",
+                    "example": "fi",
+                    "description": "Default fi"
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 150
+                  },
+                  "isDraft": {
+                    "type": "boolean",
+                    "description": "Upload as a draft (not shown to viewers). Default false"
+                  },
+                  "dryRun": {
+                    "type": "boolean",
+                    "description": "Read and check only; nothing is written. Default false"
+                  },
+                  "replace": {
+                    "type": "boolean",
+                    "description": "Update the existing track in this language instead of refusing. Default false"
+                  },
+                  "offsetMs": {
+                    "type": "integer",
+                    "minimum": -60000,
+                    "maximum": 60000,
+                    "description": "Added to every caption time. Default 0"
+                  },
+                  "sessions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Archive session names (without extension). Default: every session of the video"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error {error: string}"
+          }
+        }
+      }
     }
   }
 }

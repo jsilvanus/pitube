@@ -10,6 +10,10 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 
 export const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube";
+/** Needed for captions.insert/update/list/download (caption uploads). Only sign-ins after it was added have it. */
+export const YOUTUBE_FORCE_SSL_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
+/** Every scope asked at consent. The old scope stays first so existing tokens and checks keep their meaning. */
+export const YOUTUBE_CONSENT_SCOPES = `${YOUTUBE_SCOPE} ${YOUTUBE_FORCE_SSL_SCOPE}`;
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -30,7 +34,7 @@ export function buildAuthUrl(clientId: string, redirectUri: string, state: strin
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: YOUTUBE_SCOPE,
+    scope: YOUTUBE_CONSENT_SCOPES,
     access_type: "offline",
     prompt: "consent",
     state,
