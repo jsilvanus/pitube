@@ -21,7 +21,7 @@ function appFor(mode: string | undefined, extra: Record<string, string> = {}) {
     ...KEYS,
   };
   if (mode !== undefined) env.PITUBE_ACCESS_ENFORCE = mode;
-  return buildApp(loadConfig(env));
+  return buildApp(loadConfig({ PITUBE_CAPTION_ARCHIVE: "0", ...env }));
 }
 
 const bearer = (key: string) => ({ authorization: `Bearer ${key}` });

@@ -8,7 +8,7 @@ describe("OpenAPI and CLI", () => {
   const ops = loadOperations();
 
   it("every documented operation is a registered route", () => {
-    const app = buildApp(loadConfig({ PITUBE_STATE_FILE: "" }));
+    const app = buildApp(loadConfig({ PITUBE_CAPTION_ARCHIVE: "0", PITUBE_STATE_FILE: "" }));
     for (const op of ops) {
       const url = op.path.replace(/\{(\w+)\}/g, ":$1");
       assert.ok(
