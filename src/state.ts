@@ -2,7 +2,7 @@
  * Small crash-safe state file. It remembers the active broadcast and the caption sequence number so a
  * restart during a service continues the sequence instead of starting at 0 (YouTube ignores or
  * rejects captions whose sequence goes backwards). It also keeps the runtime caption settings
- * (offset, music caption), which survive broadcast changes. It never holds the stream key.
+ * (offset, music caption, sound-tag captions), which survive broadcast changes and restarts. It never holds the stream key.
  */
 
 import fs from "node:fs";
@@ -65,6 +65,9 @@ export class StateStore {
     const out: Partial<CaptionSettings> = {};
     if (typeof s.offsetMs === "number" && Number.isInteger(s.offsetMs)) out.offsetMs = s.offsetMs;
     if (s.music && typeof s.music === "object") out.music = s.music;
+    if (s.sounds && typeof s.sounds === "object" && typeof (s.sounds as { enabled?: unknown }).enabled === "boolean") {
+      out.sounds = { enabled: (s.sounds as { enabled: boolean }).enabled };
+    }
     return out;
   }
 

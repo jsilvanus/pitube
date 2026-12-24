@@ -5,6 +5,7 @@ import { loadConfig } from "../src/config.js";
 
 describe("HTTP Routes", () => {
   const config = loadConfig({
+    PITUBE_CAPTION_ARCHIVE: "0",
     PITUBE_PORT: "3199",
     PITUBE_API_KEY: "secret-pitube-key",
     YOUTUBE_STREAM_KEY: "test-key-123",
@@ -212,7 +213,7 @@ describe("HTTP Routes", () => {
 });
 
 describe("broadcast settings routes", () => {
-  const config = loadConfig({ PITUBE_PORT: "3198", PITUBE_STATE_FILE: "" });
+  const config = loadConfig({ PITUBE_CAPTION_ARCHIVE: "0", PITUBE_PORT: "3198", PITUBE_STATE_FILE: "" });
 
   it("refuses an invalid setting on PATCH before YouTube is called", async () => {
     const app = buildApp(config);

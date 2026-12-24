@@ -15,6 +15,13 @@ describe("StateStore settings", () => {
   });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
+  it("keeps the sound-tag switch across a restart", () => {
+    const store = new StateStore(file);
+    store.saveSettings({ ...defaultCaptionSettings(), sounds: { enabled: true } });
+    const again = new StateStore(file);
+    assert.equal(again.loadSettings()?.sounds?.enabled, true);
+  });
+
   it("keeps the caption settings across sequence saves and broadcast clears", () => {
     const store = new StateStore(file);
     const s = { ...defaultCaptionSettings(), offsetMs: -2500 };

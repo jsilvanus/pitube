@@ -159,7 +159,7 @@ describe("StateStore quota persistence", () => {
 
 describe("GET /api/v1/metrics/quota", () => {
   it("returns the day, limit and counts read-only", async () => {
-    const app = buildApp(loadConfig({ PITUBE_STATE_FILE: "" }));
+    const app = buildApp(loadConfig({ PITUBE_CAPTION_ARCHIVE: "0", PITUBE_STATE_FILE: "" }));
     const res = await app.server.inject({ method: "GET", url: "/api/v1/metrics/quota" });
     assert.equal(res.statusCode, 200);
     const json = JSON.parse(res.payload);

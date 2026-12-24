@@ -20,13 +20,13 @@ describe("broadcast language", () => {
   });
 
   it("loadConfig reads PITUBE_BROADCAST_LANGUAGE", () => {
-    assert.equal(loadConfig({ PITUBE_STATE_FILE: "" }).broadcastLanguage, "fi");
-    assert.equal(loadConfig({ PITUBE_STATE_FILE: "", PITUBE_BROADCAST_LANGUAGE: "sv" }).broadcastLanguage, "sv");
-    assert.equal(loadConfig({ PITUBE_STATE_FILE: "", PITUBE_BROADCAST_LANGUAGE: "" }).broadcastLanguage, null);
+    assert.equal(loadConfig({ PITUBE_CAPTION_ARCHIVE: "0", PITUBE_STATE_FILE: "" }).broadcastLanguage, "fi");
+    assert.equal(loadConfig({ PITUBE_CAPTION_ARCHIVE: "0", PITUBE_STATE_FILE: "", PITUBE_BROADCAST_LANGUAGE: "sv" }).broadcastLanguage, "sv");
+    assert.equal(loadConfig({ PITUBE_CAPTION_ARCHIVE: "0", PITUBE_STATE_FILE: "", PITUBE_BROADCAST_LANGUAGE: "" }).broadcastLanguage, null);
   });
 
   it("POST /broadcasts/language validates the tag before touching YouTube", async () => {
-    const app = buildApp(loadConfig({ PITUBE_STATE_FILE: "" }));
+    const app = buildApp(loadConfig({ PITUBE_CAPTION_ARCHIVE: "0", PITUBE_STATE_FILE: "" }));
     const bad = await app.server.inject({ method: "POST", url: "/api/v1/broadcasts/language", payload: { language: "fi fi" } });
     assert.equal(bad.statusCode, 400);
     const badAudio = await app.server.inject({
@@ -41,7 +41,7 @@ describe("broadcast language", () => {
   });
 
   it("POST /broadcasts/create rejects an invalid language", async () => {
-    const app = buildApp(loadConfig({ PITUBE_STATE_FILE: "" }));
+    const app = buildApp(loadConfig({ PITUBE_CAPTION_ARCHIVE: "0", PITUBE_STATE_FILE: "" }));
     const res = await app.server.inject({
       method: "POST",
       url: "/api/v1/broadcasts/create",

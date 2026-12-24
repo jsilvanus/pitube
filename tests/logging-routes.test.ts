@@ -4,7 +4,7 @@ import { buildApp } from "../src/server.js";
 import { loadConfig } from "../src/config.js";
 
 describe("logging and caption settings routes", () => {
-  const app = () => buildApp(loadConfig({ PITUBE_STATE_FILE: "" }));
+  const app = () => buildApp(loadConfig({ PITUBE_CAPTION_ARCHIVE: "0", PITUBE_STATE_FILE: "" }));
 
   it("timing log is off by default and can be switched on and off", async () => {
     const a = app();
