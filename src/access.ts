@@ -122,7 +122,7 @@ export const ROUTE_LEVELS: Readonly<Record<string, AccessLevel>> = {
   "PUT /api/v1/captions/music": "setup",
   "PUT /api/v1/captions/sounds": "setup",
   "POST /api/v1/captions/correct-upcoming": "operate",
-  "POST /api/v1/captions/prepare-next": "setup",
+  "POST /api/v1/captions/prepare-next": "operate",
   // Changes a public video's caption tracks (only when called; never automatic)
   "POST /api/v1/captions/upload": "setup",
 
