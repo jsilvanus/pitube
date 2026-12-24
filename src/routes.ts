@@ -225,7 +225,8 @@ export function registerRoutes(
     return reply.code(200).send(captionSettings.setSounds(v.value).sounds);
   });
 
-  // Caption settings of every upcoming broadcast: corrects only what differs (idempotent)
+  // Caption settings of every upcoming broadcast: corrects only what differs (idempotent).
+  // One refused broadcast does not stop the others; any refusal makes the answer 502.
   app.post("/api/v1/captions/correct-upcoming", async (_request, reply) => {
     const yt = options.youtube;
     if (!yt) return reply.code(503).send({ error: "YouTube is not configured" });
@@ -234,28 +235,31 @@ export function registerRoutes(
         listUpcoming: () => yt.listUpcomingResources(25),
         update: (id, settings) => yt.updateBroadcast(id, settings),
       });
-      return reply.code(200).send({ ok: true, results });
+      const failed = results.filter((r) => r.action === "failed").length;
+      return reply.code(failed ? 502 : 200).send({ ok: failed === 0, failed, results });
     } catch (err: unknown) {
       return reply.code(502).send({ ok: false, error: errorMessage(err) });
     }
   });
 
-  // Get the next broadcast ready: select it (never while one is live), language fi, offset 0,
-  // sound captions on, then read back. Idempotent.
+  // Get the broadcast that starts next ready (only within 90 min of its start). Idempotent.
   app.post("/api/v1/captions/prepare-next", async (_request, reply) => {
     const yt = options.youtube;
     if (!yt) return reply.code(503).send({ error: "YouTube is not configured" });
     const result = await prepareNextBroadcast({
-      listLive: async () => (await yt.listBroadcasts("active", 5)),
+      listLive: async () => yt.listBroadcasts("active", 5),
+      listUpcoming: () => yt.listUpcomingResources(25),
       selectedId: () => coordinator.getSelectedBroadcast()?.id ?? null,
-      selectAuto: () => coordinator.selectBroadcast("auto"),
+      select: (id) => coordinator.selectBroadcast(id),
+      update: (id, settings) => yt.updateBroadcast(id, settings),
       setLanguage: (language, broadcastId) => coordinator.setLanguage(language, undefined, broadcastId),
       setOffset: (ms) => captionSettings.setOffset(ms),
       setSounds: (enabled) => captionSettings.setSounds({ enabled }),
       readBack: (id) => yt.getBroadcastResource(id),
       offsetMs: () => captionSettings.get().offsetMs,
       soundsEnabled: () => captionSettings.get().sounds.enabled,
-    }).catch((err: unknown) => ({ ok: false, action: "failed" as const, checks: {}, reason: errorMessage(err) }));
+      now: () => Date.now(),
+    }).catch((err: unknown) => ({ ok: false, action: "failed" as const, reason: errorMessage(err) }));
     return reply.code(result.ok ? 200 : 409).send(result);
   });
 

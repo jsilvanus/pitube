@@ -7,8 +7,10 @@
  *   Title, description, times, privacy, thumbnail, stream binding and auto start/stop stay as they are.
  *   Live, testing-finished and complete broadcasts are never touched.
  *
- * prepareNextBroadcast: selects the next broadcast (auto, within 6 h) unless the selected one is
- *   still upcoming, sets language fi and offset 0, switches sound captions on, then reads back.
+ * prepareNextBroadcast: meant to run every 15 to 30 minutes. It picks the broadcast that starts
+ *   next (not one selected earlier), and acts only when that one starts within WINDOW_AHEAD_MS.
+ *   It corrects that broadcast's caption settings, selects it, sets language fi and offset 0,
+ *   switches sound captions on, then reads back. Nothing upcoming is a normal result (ok).
  *   It does nothing while a broadcast is live, so a live one is never disturbed.
  */
 import type { BroadcastSummary } from "../types.js";
@@ -20,6 +22,11 @@ export const CAPTION_TARGET = {
   latencyPreference: "normal",
   broadcastStreamDelayMs: 30000,
 } as const;
+
+/** Act on the next broadcast only when it starts within this time. */
+export const WINDOW_AHEAD_MS = 90 * 60_000;
+/** A broadcast that should have started this long ago but is still not live still counts. */
+export const LOOKBEHIND_MS = 3 * 3_600_000;
 
 /** Lifecycle states in which settings may still change. */
 const EDITABLE_STATES = new Set(["created", "ready", "testing"]);
@@ -59,7 +66,7 @@ export interface UpcomingCaptionResult {
   id: string;
   title: string;
   scheduledStartTime?: string;
-  action: "updated" | "unchanged" | "skipped";
+  action: "updated" | "unchanged" | "skipped" | "failed";
   fields: string[];
   reason?: string;
 }
@@ -69,6 +76,10 @@ export interface CorrectDeps {
   update: (id: string, settings: BroadcastSettings) => Promise<unknown>;
 }
 
+/**
+ * Corrects every upcoming broadcast. One refused broadcast (e.g. YouTube refuses a change in the
+ * testing state) does not stop the others: it is reported as "failed" and the rest carry on.
+ */
 export async function correctUpcomingCaptions(deps: CorrectDeps): Promise<UpcomingCaptionResult[]> {
   const items = await deps.listUpcoming();
   const results: UpcomingCaptionResult[] = [];
@@ -84,78 +95,111 @@ export async function correctUpcomingCaptions(deps: CorrectDeps): Promise<Upcomi
       results.push({ ...base, action: "unchanged", fields });
       continue;
     }
-    await deps.update(item.id, settings);
-    results.push({ ...base, action: "updated", fields });
+    try {
+      await deps.update(item.id, settings);
+      results.push({ ...base, action: "updated", fields });
+    } catch (err: unknown) {
+      results.push({ ...base, action: "failed", fields, reason: errorText(err) });
+    }
   }
   return results;
 }
 
+export function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** Upcoming broadcasts that may still need work, earliest start first. */
+export function pickNext(items: LiveBroadcastResource[], now: number): LiveBroadcastResource | null {
+  const candidates = items
+    .filter((i) => EDITABLE_STATES.has(i.status.lifeCycleStatus) && i.snippet.scheduledStartTime)
+    .filter((i) => Date.parse(i.snippet.scheduledStartTime!) >= now - LOOKBEHIND_MS)
+    .sort((a, b) => Date.parse(a.snippet.scheduledStartTime!) - Date.parse(b.snippet.scheduledStartTime!));
+  return candidates[0] ?? null;
+}
+
 export interface PrepareDeps {
-  /** Broadcasts currently live or starting (lifeCycle live). */
+  /** Broadcasts currently live (lifeCycle live). */
   listLive: () => Promise<BroadcastSummary[]>;
+  /** Upcoming broadcasts as YouTube returns them (raw). */
+  listUpcoming: () => Promise<LiveBroadcastResource[]>;
   /** The selected broadcast id, or null. */
   selectedId: () => string | null;
-  /** Selects the next upcoming broadcast (auto, within 6 h). Throws when there is none. */
-  selectAuto: () => Promise<BroadcastSummary>;
+  /** Selects one broadcast by id. */
+  select: (id: string) => Promise<unknown>;
+  update: (id: string, settings: BroadcastSettings) => Promise<unknown>;
   setLanguage: (language: string, broadcastId: string) => Promise<unknown>;
   setOffset: (offsetMs: number) => void;
   setSounds: (enabled: boolean) => void;
-  /** Reads back the broadcast's caption settings from YouTube. */
   readBack: (id: string) => Promise<LiveBroadcastResource | null>;
-  /** Current pitube runtime values, read back after the writes. */
   offsetMs: () => number;
   soundsEnabled: () => boolean;
+  now: () => number;
 }
 
 export interface PrepareResult {
   ok: boolean;
-  action: "prepared" | "kept" | "skipped_live" | "failed";
+  action: "prepared" | "not_due" | "nothing_upcoming" | "skipped_live" | "failed";
   broadcastId?: string;
   title?: string;
-  checks: Record<string, boolean>;
+  startsAt?: string;
+  corrected?: string[];
+  checks?: Record<string, boolean>;
   reason?: string;
 }
 
 export async function prepareNextBroadcast(deps: PrepareDeps, language = "fi"): Promise<PrepareResult> {
   const live = await deps.listLive();
   if (live.length > 0) {
-    return { ok: true, action: "skipped_live", broadcastId: live[0]!.id, title: live[0]!.title, checks: {}, reason: "a broadcast is live; nothing was changed" };
+    return { ok: true, action: "skipped_live", broadcastId: live[0]!.id, title: live[0]!.title, reason: "a broadcast is live; nothing was changed" };
   }
 
-  let target: BroadcastSummary | null = null;
-  const current = deps.selectedId();
-  if (current) {
-    const raw = await deps.readBack(current);
-    if (raw && EDITABLE_STATES.has(raw.status.lifeCycleStatus)) {
-      target = { id: raw.id, title: raw.snippet.title, privacy: raw.status.privacyStatus, status: "ready", embedUrl: "" } as BroadcastSummary;
-    }
-  }
-  if (!target) {
+  const next = pickNext(await deps.listUpcoming(), deps.now());
+  if (!next) return { ok: true, action: "nothing_upcoming" };
+
+  const base = { broadcastId: next.id, title: next.snippet.title, startsAt: next.snippet.scheduledStartTime };
+  const startsInMs = Date.parse(next.snippet.scheduledStartTime!) - deps.now();
+  if (startsInMs > WINDOW_AHEAD_MS) return { ok: true, action: "not_due", ...base };
+
+  const { settings, fields } = captionDiff(next);
+  if (fields.length > 0) {
     try {
-      target = await deps.selectAuto();
+      await deps.update(next.id, settings);
     } catch (err: unknown) {
-      return { ok: false, action: "failed", checks: {}, reason: err instanceof Error ? err.message : String(err) };
+      return { ok: false, action: "failed", ...base, reason: `caption update refused: ${errorText(err)}` };
     }
   }
 
-  await deps.setLanguage(language, target.id);
+  if (deps.selectedId() !== next.id) {
+    try {
+      await deps.select(next.id);
+    } catch (err: unknown) {
+      return { ok: false, action: "failed", ...base, reason: `select failed: ${errorText(err)}` };
+    }
+  }
+
+  try {
+    await deps.setLanguage(language, next.id);
+  } catch (err: unknown) {
+    return { ok: false, action: "failed", ...base, reason: `language failed: ${errorText(err)}` };
+  }
   deps.setOffset(0);
   deps.setSounds(true);
 
-  const raw = await deps.readBack(target.id);
+  const raw = await deps.readBack(next.id);
   const checks: Record<string, boolean> = {
     captionsOk: raw !== null && captionDiff(raw).fields.length === 0,
+    selectedOk: deps.selectedId() === next.id,
     offsetZero: deps.offsetMs() === 0,
     soundsOn: deps.soundsEnabled() === true,
   };
-  const ok = Object.values(checks).every(Boolean);
   const failed = Object.entries(checks).filter(([, v]) => !v).map(([k]) => k);
   return {
-    ok,
-    action: ok ? "prepared" : "failed",
-    broadcastId: target.id,
-    title: target.title,
+    ok: failed.length === 0,
+    action: failed.length === 0 ? "prepared" : "failed",
+    ...base,
+    corrected: fields,
     checks,
-    reason: ok ? undefined : `read-back failed: ${failed.join(", ")}`,
+    reason: failed.length === 0 ? undefined : `read-back failed: ${failed.join(", ")}`,
   };
 }
