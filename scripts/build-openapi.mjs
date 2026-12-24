@@ -81,6 +81,16 @@ const ops = [
   ["get", "/api/v1/captions/music", "captions-music-get", "Music caption settings: enabled (default false), text, minSeconds, repeatSeconds", {}],
   ["put", "/api/v1/captions/music", "captions-music-set", "Set the music caption: enabled, text (1-40 chars), minSeconds (1-60), repeatSeconds (0 or 15-300)", {
     body: body({ type: "object", properties: { enabled: { type: "boolean" }, text: { type: "string", maxLength: 40 }, minSeconds: { type: "integer", minimum: 1, maximum: 60 }, repeatSeconds: { type: "integer" } } }, false) }],
+  ["post", "/api/v1/captions/upload", "captions-upload-api", "Upload the archived captions of a video as one caption track (captions.insert; replace to update an existing track). Only when called. dryRun reads only. Default language fi, offsetMs 0", {
+    body: body({ type: "object", required: ["videoId"], properties: {
+      videoId: { type: "string" },
+      language: { type: "string", example: "fi", description: "Default fi" },
+      name: { type: "string", maxLength: 150 },
+      isDraft: boolProp("Upload as a draft (not shown to viewers). Default false"),
+      dryRun: boolProp("Read and check only; nothing is written. Default false"),
+      replace: boolProp("Update the existing track in this language instead of refusing. Default false"),
+      offsetMs: { type: "integer", minimum: -60000, maximum: 60000, description: "Added to every caption time. Default 0" },
+      sessions: { type: "array", items: { type: "string" }, description: "Archive session names (without extension). Default: every session of the video" } } }) }],
 ];
 
 const paths = {};

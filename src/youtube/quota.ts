@@ -31,6 +31,10 @@ export const UNIT_COSTS: Readonly<Record<string, number>> = {
   "videos.update": 50,
   // thumbnails.set is the upload of a video thumbnail
   "thumbnails.set": 50,
+  // captions: list 50, insert 400, update 450 (caption uploads, see captions/upload.ts)
+  "captions.list": 50,
+  "captions.insert": 400,
+  "captions.update": 450,
 };
 
 /**

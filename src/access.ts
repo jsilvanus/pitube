@@ -121,6 +121,8 @@ export const ROUTE_LEVELS: Readonly<Record<string, AccessLevel>> = {
   "PUT /api/v1/captions/offset": "setup",
   "PUT /api/v1/captions/music": "setup",
   "PUT /api/v1/captions/sounds": "setup",
+  // Changes a public video's caption tracks (only when called; never automatic)
+  "POST /api/v1/captions/upload": "setup",
 
   // Security: YouTube sign-in and its token
   "POST /api/v1/auth/check": "admin",

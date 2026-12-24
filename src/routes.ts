@@ -14,6 +14,7 @@ import { TimingLog, validTtlMinutes } from "./timing-log.js";
 import { CaptionSettingsHolder, validateMusicPatch, validateOffsetMs, validateSoundTagPatch } from "./captions/settings.js";
 import { QuotaCounter } from "./youtube/quota.js";
 import { decide, PUBLIC_ROUTES, readAccessConfig, type AccessConfig } from "./access.js";
+import { CAPTION_UPLOAD_OFFSET_LIMIT_MS, NEEDS_SIGN_IN_MESSAGE, uploadCaptions } from "./captions/upload.js";
 
 export interface PitubeRoutesOptions {
   coordinator: LifecycleCoordinator;
@@ -26,6 +27,8 @@ export interface PitubeRoutesOptions {
   quota?: QuotaCounter;
   /** Access levels. Default: read from PITUBE_ACCESS_ENFORCE and PITUBE_KEY_<LEVEL>. */
   access?: AccessConfig;
+  /** Caption archive folder (the files that /api/v1/captions/upload reads). Null or unset: upload disabled. */
+  captionArchiveDir?: string | null;
 }
 
 const THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024;
@@ -134,6 +137,54 @@ export function registerRoutes(
     if (!Number.isFinite(since) || since < 0) return reply.code(400).send({ error: "since must be epoch milliseconds" });
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000) return reply.code(400).send({ error: "limit must be an integer from 1 to 1000" });
     return { records: timing.records({ since, limit }) };
+  });
+
+  // Caption track upload from the archive (only when called). See captions/upload.ts.
+  app.post<{ Body: Record<string, unknown> | undefined }>("/api/v1/captions/upload", async (request, reply) => {
+    const b = request.body ?? {};
+    const videoId = typeof b.videoId === "string" ? b.videoId.trim() : "";
+    if (!/^[A-Za-z0-9_-]{6,20}$/.test(videoId)) return reply.code(400).send({ error: "videoId is required (YouTube video id)" });
+    const language = b.language === undefined ? "fi" : b.language;
+    if (typeof language !== "string" || !isLanguageTag(language)) return reply.code(400).send({ error: "language must be a BCP-47 tag, e.g. fi" });
+    const name = b.name === undefined ? "" : b.name;
+    if (typeof name !== "string" || name.length > 150) return reply.code(400).send({ error: "name must be a string of at most 150 characters" });
+    for (const key of ["isDraft", "dryRun", "replace"] as const) {
+      if (b[key] !== undefined && typeof b[key] !== "boolean") return reply.code(400).send({ error: `${key} must be true or false` });
+    }
+    const offsetMs = b.offsetMs === undefined ? 0 : b.offsetMs;
+    if (typeof offsetMs !== "number" || !Number.isInteger(offsetMs) || Math.abs(offsetMs) > CAPTION_UPLOAD_OFFSET_LIMIT_MS) {
+      return reply.code(400).send({ error: `offsetMs must be an integer between -${CAPTION_UPLOAD_OFFSET_LIMIT_MS} and ${CAPTION_UPLOAD_OFFSET_LIMIT_MS}` });
+    }
+    let sessions: string[] | undefined;
+    if (b.sessions !== undefined) {
+      if (!Array.isArray(b.sessions) || !b.sessions.every((x) => typeof x === "string" && /^[A-Za-z0-9T._-]{1,120}$/.test(x))) {
+        return reply.code(400).send({ error: "sessions must be a list of session file names" });
+      }
+      sessions = b.sessions as string[];
+    }
+    if (!auth) return reply.code(503).send({ error: "YouTube is not configured" });
+    if (!options.captionArchiveDir) return reply.code(503).send({ error: "the caption archive is disabled (PITUBE_CAPTION_ARCHIVE=0)" });
+    try {
+      const result = await uploadCaptions({
+        videoId,
+        dir: options.captionArchiveDir,
+        language,
+        name,
+        isDraft: b.isDraft === true,
+        dryRun: b.dryRun === true,
+        replace: b.replace === true,
+        offsetMs,
+        sessions,
+        auth,
+        quota,
+      });
+      return reply.code(200).send(result);
+    } catch (err) {
+      const message = errorMessage(err);
+      if (message === NEEDS_SIGN_IN_MESSAGE) return reply.code(409).send({ error: message });
+      if (/already exists|no caption session|actualStartTime|videoId|offsetMs/.test(message)) return reply.code(409).send({ error: message });
+      return reply.code(502).send({ error: message });
+    }
   });
 
   // Runtime caption offset (ms, -60000..60000); applies to the next caption
