@@ -76,7 +76,7 @@ test("correct-upcoming is idempotent: a second run writes nothing", async () => 
 });
 
 // Fake world for prepare-next: broadcasts, the selected id, and what was written.
-function world(now: number, upcoming: LiveBroadcastResource[], opts: { live?: string[]; selected?: string | null; refuse?: string } = {}) {
+function world(now: number, upcoming: LiveBroadcastResource[], opts: { live?: string[]; selected?: string | null; refuse?: string; language?: string } = {}) {
   const log: string[] = [];
   let selected: string | null = opts.selected ?? null;
   let offset = 5000;
@@ -94,6 +94,7 @@ function world(now: number, upcoming: LiveBroadcastResource[], opts: { live?: st
       const cur = store.get(id)!;
       store.set(id, item(id, cur.status.lifeCycleStatus, Date.parse(cur.snippet.scheduledStartTime!), GOOD));
     },
+    getLanguage: async () => opts.language ?? "fi",
     setLanguage: async (l, id) => { log.push(`lang ${l} ${id}`); },
     setOffset: (ms) => { log.push(`offset ${ms}`); offset = ms; },
     setSounds: (e) => { log.push(`sounds ${e}`); sounds = e; },
@@ -112,7 +113,17 @@ test("Sunday 10:00 mass: at 08:30 the mass is prepared (corrected, selected, fi,
   assert.equal(r.action, "prepared");
   assert.equal(r.broadcastId, "mass10");
   assert.deepEqual(r.corrected, ["latencyPreference"]);
-  assert.deepEqual(w.log, ["update mass10 latencyPreference", "select mass10", "lang fi mass10", "offset 0", "sounds true"]);
+  assert.deepEqual(w.log, ["update mass10 latencyPreference", "select mass10", "offset 0", "sounds true"]);
+});
+
+test("language is written only when it differs from fi", async () => {
+  const mass = item("mass10", "ready", at(2026, 12, 27, 10), GOOD);
+  const w = world(at(2026, 12, 27, 9, 30), [mass], { language: "en" });
+  await prepareNextBroadcast(w.deps);
+  assert.ok(w.log.includes("lang fi mass10"));
+  const again = world(at(2026, 12, 27, 9, 45), [mass], { selected: "mass10", language: "fi" });
+  await prepareNextBroadcast(again.deps);
+  assert.ok(!again.log.some((l) => l.startsWith("lang")), "no language write when already fi");
 });
 
 test("Sunday 10:00 mass: at 06:00 it is not due yet, and nothing is written", async () => {

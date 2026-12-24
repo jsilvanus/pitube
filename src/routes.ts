@@ -252,6 +252,7 @@ export function registerRoutes(
       selectedId: () => coordinator.getSelectedBroadcast()?.id ?? null,
       select: (id) => coordinator.selectBroadcast(id),
       update: (id, settings) => yt.updateBroadcast(id, settings),
+      getLanguage: (broadcastId) => yt.getVideoLanguage(broadcastId),
       setLanguage: (language, broadcastId) => coordinator.setLanguage(language, undefined, broadcastId),
       setOffset: (ms) => captionSettings.setOffset(ms),
       setSounds: (enabled) => captionSettings.setSounds({ enabled }),

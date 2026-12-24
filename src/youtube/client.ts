@@ -113,6 +113,14 @@ export class YouTubeClient {
     return data.items || [];
   }
 
+  /** The defaultLanguage of a video (the broadcast's video id), or undefined when not set. */
+  async getVideoLanguage(videoId: string): Promise<string | undefined> {
+    const data = await this.request<{ items?: { snippet?: { defaultLanguage?: string } }[] }>(
+      `/videos?part=snippet&id=${encodeURIComponent(videoId)}`
+    );
+    return data.items?.[0]?.snippet?.defaultLanguage;
+  }
+
   /** One broadcast as YouTube returns it (raw), or null when it does not exist. */
   async getBroadcastResource(id: string): Promise<LiveBroadcastResource | null> {
     const path = `/liveBroadcasts?part=snippet,status,contentDetails&id=${encodeURIComponent(id)}`;
