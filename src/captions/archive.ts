@@ -49,6 +49,8 @@ export interface CaptionArchiveEntry {
   postAnsweredAt: number | null;
   gatewaySeq?: number;
   auditorSeq?: number | null;
+  /** Sound captions: ms from when the sound was recognised to when its POST was sent. */
+  lagMs?: number;
   startedAt?: number;
   endedAt?: number;
 }

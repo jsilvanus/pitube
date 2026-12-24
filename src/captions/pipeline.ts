@@ -189,6 +189,7 @@ export class CaptionPipeline {
       postAnsweredAt: last?.postAnsweredAt ?? null,
       ...(typeof meta.gatewaySeq === "number" ? { gatewaySeq: meta.gatewaySeq } : {}),
       ...(meta.auditorSeq !== undefined ? { auditorSeq: meta.auditorSeq as number | null } : {}),
+      ...(typeof meta.lagMs === "number" ? { lagMs: meta.lagMs } : {}),
       ...(typeof meta.startedAt === "number" ? { startedAt: meta.startedAt } : {}),
       ...(typeof meta.endedAt === "number" ? { endedAt: meta.endedAt } : {}),
     });

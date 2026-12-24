@@ -34,6 +34,8 @@ export class LiveCaptionSender {
   private readonly sender: InstanceType<typeof YoutubeLiveCaptionSender>;
   private readonly onSequence?: (nextSequence: number) => void;
   private isStarted = false;
+  /** One POST at a time: the sequence number is read and advanced per POST, so overlapping sends would share one. */
+  private queue: Promise<unknown> = Promise.resolve();
   private clockOffset: { offsetMs: number; rttMs: number; at: string } | null = null;
   private stats: CaptionStats = {
     sent: 0,
@@ -109,7 +111,13 @@ export class LiveCaptionSender {
    * The timestamp is formatted here as UTC `YYYY-MM-DDTHH:MM:SS.mmm` (no `Z`); lcyt passes it through
    * unchanged, so `lastSend.bodyTimestamp` is the string that goes into the POST body.
    */
-  async send(text: string, timestampMs: number): Promise<boolean> {
+  send(text: string, timestampMs: number): Promise<boolean> {
+    const run = this.queue.then(() => this.sendNow(text, timestampMs));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async sendNow(text: string, timestampMs: number): Promise<boolean> {
     if (!this.isStarted) {
       this.stats.dropped++;
       return false;
@@ -121,6 +129,24 @@ export class LiveCaptionSender {
     try {
       const result = await this.sender.send(text, bodyTimestamp);
       const postAnsweredAt = Date.now();
+      // lcyt resolves on any HTTP answer and does not advance the sequence for a non-2xx one.
+      const status = result.statusCode ?? null;
+      if (status === null || status < 200 || status >= 300) {
+        const error = `YouTube answered HTTP ${status ?? "none"}`;
+        this.stats.dropped++;
+        this.stats.lastError = error;
+        this.lastSend = {
+          ytSeq,
+          bodyTimestamp,
+          statusCode: status,
+          serverTimestamp: result.serverTimestamp ?? null,
+          postSentAt,
+          postAnsweredAt,
+          ok: false,
+          error,
+        };
+        return false;
+      }
       this.stats.sent++;
       this.stats.lastSentAt = postAnsweredAt;
       this.stats.lastError = null;

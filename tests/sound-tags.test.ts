@@ -18,6 +18,7 @@ test("captions only the start of an enabled sound tag, with its label", () => {
   const captioner = new SoundTagCaptioner({
     settings: () => ({ enabled }),
     stampFor: (at) => at + 1000,
+    now: () => Date.parse("2026-12-06T12:00:02.000Z"),
     send: async (text, stamp) => {
       sent.push({ text, stamp });
       return true;
