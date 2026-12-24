@@ -13,6 +13,8 @@ import type { YouTubeAuth } from "./youtube/auth.js";
 import { TimingLog, validTtlMinutes } from "./timing-log.js";
 import { CaptionSettingsHolder, validateMusicPatch, validateOffsetMs, validateSoundTagPatch } from "./captions/settings.js";
 import { QuotaCounter } from "./youtube/quota.js";
+import type { YouTubeClient } from "./youtube/client.js";
+import { correctUpcomingCaptions, prepareNextBroadcast } from "./captions/prepare.js";
 import { decide, PUBLIC_ROUTES, readAccessConfig, type AccessConfig } from "./access.js";
 import { CAPTION_UPLOAD_OFFSET_LIMIT_MS, NEEDS_SIGN_IN_MESSAGE, uploadCaptions } from "./captions/upload.js";
 
@@ -29,6 +31,8 @@ export interface PitubeRoutesOptions {
   access?: AccessConfig;
   /** Caption archive folder (the files that /api/v1/captions/upload reads). Null or unset: upload disabled. */
   captionArchiveDir?: string | null;
+  /** YouTube client for the caption-readiness routes. Unset: those routes answer 503. */
+  youtube?: YouTubeClient;
 }
 
 const THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024;
@@ -219,6 +223,40 @@ export function registerRoutes(
     const v = validateSoundTagPatch(request.body ?? {}, captionSettings.get().sounds);
     if (!v.ok) return reply.code(400).send({ error: v.error });
     return reply.code(200).send(captionSettings.setSounds(v.value).sounds);
+  });
+
+  // Caption settings of every upcoming broadcast: corrects only what differs (idempotent)
+  app.post("/api/v1/captions/correct-upcoming", async (_request, reply) => {
+    const yt = options.youtube;
+    if (!yt) return reply.code(503).send({ error: "YouTube is not configured" });
+    try {
+      const results = await correctUpcomingCaptions({
+        listUpcoming: () => yt.listUpcomingResources(25),
+        update: (id, settings) => yt.updateBroadcast(id, settings),
+      });
+      return reply.code(200).send({ ok: true, results });
+    } catch (err: unknown) {
+      return reply.code(502).send({ ok: false, error: errorMessage(err) });
+    }
+  });
+
+  // Get the next broadcast ready: select it (never while one is live), language fi, offset 0,
+  // sound captions on, then read back. Idempotent.
+  app.post("/api/v1/captions/prepare-next", async (_request, reply) => {
+    const yt = options.youtube;
+    if (!yt) return reply.code(503).send({ error: "YouTube is not configured" });
+    const result = await prepareNextBroadcast({
+      listLive: async () => (await yt.listBroadcasts("active", 5)),
+      selectedId: () => coordinator.getSelectedBroadcast()?.id ?? null,
+      selectAuto: () => coordinator.selectBroadcast("auto"),
+      setLanguage: (language, broadcastId) => coordinator.setLanguage(language, undefined, broadcastId),
+      setOffset: (ms) => captionSettings.setOffset(ms),
+      setSounds: (enabled) => captionSettings.setSounds({ enabled }),
+      readBack: (id) => yt.getBroadcastResource(id),
+      offsetMs: () => captionSettings.get().offsetMs,
+      soundsEnabled: () => captionSettings.get().sounds.enabled,
+    }).catch((err: unknown) => ({ ok: false, action: "failed" as const, checks: {}, reason: errorMessage(err) }));
+    return reply.code(result.ok ? 200 : 409).send(result);
   });
 
   // Overall pitube status
