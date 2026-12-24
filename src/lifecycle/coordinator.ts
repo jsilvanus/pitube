@@ -803,7 +803,12 @@ export class LifecycleCoordinator {
       sequence,
       onSequence: (next) => this.stateStore?.save({ broadcastId, sequence: next }),
     });
-    this.captionPipeline.setSender(sender);
+    // Zero of the caption archive's WebVTT: YouTube's actual start when it is known, else our go-live time.
+    const actual = this.selectedBroadcast?.actualStartTime ? Date.parse(this.selectedBroadcast.actualStartTime) : NaN;
+    const session = Number.isNaN(actual)
+      ? { broadcastId, videoStartMs: Date.now(), videoStartSource: "go-live" as const }
+      : { broadcastId, videoStartMs: actual, videoStartSource: "youtube" as const };
+    this.captionPipeline.setSender(sender, session);
   }
 
   private startHealthPolling(): void {

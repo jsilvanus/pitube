@@ -59,6 +59,9 @@ export interface PitubeConfig {
 
   /** Startup state of the timing log (PITUBE_TIMING_LOG=1; default off). Switched at runtime via the API. */
   timingLog: boolean;
+
+  /** Folder for the caption archive (every sent caption, as sent and as WebVTT). Null when disabled (PITUBE_CAPTION_ARCHIVE=0). */
+  captionArchiveDir: string | null;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): PitubeConfig {
@@ -120,5 +123,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PitubeConfig {
     statusIntervalMs: Number.isFinite(statusIntervalMs) && statusIntervalMs >= 1000 ? statusIntervalMs : 5000,
     statusTtlMs: Number.isFinite(statusTtlMs) && statusTtlMs >= 1000 ? statusTtlMs : 15000,
     timingLog: /^(1|true|yes)$/i.test(env.PITUBE_TIMING_LOG ?? ""),
+    captionArchiveDir:
+      env.PITUBE_CAPTION_ARCHIVE === "0"
+        ? null
+        : env.PITUBE_CAPTION_ARCHIVE_DIR?.trim() || "./pitube-data/captions",
   };
 }
