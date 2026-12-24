@@ -65,6 +65,10 @@ export interface GatewayTranscriptEvent {
   source: string;
   /** Auditor's own sequence number for this utterance (pigateway, additive; absent on older gateways). */
   auditorSeq?: number | null;
+  /** Epoch ms when pigateway took the transcript in (Pi clock; optional). */
+  receivedAt?: number;
+  /** The auditor's queue and transcribe durations in ms (auditor clock; optional). */
+  auditorTiming?: { queueMs: number; transcribeMs: number } | null;
 }
 
 /** pigateway `sound.music` event: the music detector changed state. `at` is pivoice's capture clock (ms). */

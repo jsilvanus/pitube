@@ -11,12 +11,15 @@ import type { TimingLog } from "../timing-log.js";
 import { textHash } from "../timing-log.js";
 import type { CaptionSettingsHolder } from "./settings.js";
 import type { CaptionArchive, CaptionSessionInfo } from "./archive.js";
+import { captionTiming, type CaptionTiming } from "./timing.js";
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
 export interface CaptionPipelineOptions {
   youtubeDelayMs?: number;
+  /** Broadcast delay set in YouTube (ms), used for the timing margin. Default 30 s. */
+  broadcastDelayMs?: number;
   staleCaptionMs?: number;
   now?: () => number;
   /** Runtime settings (offset). Without it the offset is 0. */
@@ -29,6 +32,8 @@ export interface CaptionPipelineOptions {
 export class CaptionPipeline {
   private sender: LiveCaptionSender | null = null;
   private readonly youtubeDelayMs: number;
+  /** Broadcast delay in YouTube, for the timing margin (PITUBE_BROADCAST_DELAY_MS; default 30 s). */
+  private readonly broadcastDelayMs: number;
   private readonly staleCaptionMs: number;
   private readonly now: () => number;
   private readonly settings?: CaptionSettingsHolder;
@@ -42,6 +47,7 @@ export class CaptionPipeline {
 
   constructor(options: CaptionPipelineOptions = {}) {
     this.youtubeDelayMs = options.youtubeDelayMs ?? 0;
+    this.broadcastDelayMs = options.broadcastDelayMs ?? 30_000;
     this.staleCaptionMs = options.staleCaptionMs ?? 90000;
     this.now = options.now ?? Date.now;
     this.settings = options.settings;
@@ -156,6 +162,8 @@ export class CaptionPipeline {
       auditorSeq,
       startedAt: transcript.startedAt,
       endedAt: transcript.endedAt,
+      receivedAt: transcript.receivedAt ?? null,
+      auditorTiming: transcript.auditorTiming ?? null,
       session: transcript.session,
       textLength: transcript.text.length,
       textHash: hash,
@@ -171,6 +179,17 @@ export class CaptionPipeline {
     const sender = this.sender;
     const ok = await sender.send(text, stampMs);
     const last = sender.lastSend;
+    const timing = meta.kind === "speech"
+      ? captionTiming({
+          startedAt: typeof meta.startedAt === "number" ? meta.startedAt : null,
+          receivedAt: typeof meta.receivedAt === "number" ? meta.receivedAt : null,
+          auditorTiming: (meta.auditorTiming as { queueMs: number; transcribeMs: number } | null) ?? null,
+          postSentAt: last?.postSentAt ?? null,
+          postAnsweredAt: last?.postAnsweredAt ?? null,
+          ok,
+          broadcastDelayMs: this.broadcastDelayMs,
+        })
+      : null;
     this.archive?.record({
       kind: typeof meta.kind === "string" ? meta.kind : "speech",
       sound: meta.kind === "sound" || meta.kind === "music",
@@ -192,6 +211,7 @@ export class CaptionPipeline {
       ...(typeof meta.lagMs === "number" ? { lagMs: meta.lagMs } : {}),
       ...(typeof meta.startedAt === "number" ? { startedAt: meta.startedAt } : {}),
       ...(typeof meta.endedAt === "number" ? { endedAt: meta.endedAt } : {}),
+      ...(timing ? { timing } : {}),
     });
     this.timing?.record("caption_post", {
       ...meta,
