@@ -937,6 +937,34 @@
         }
       }
     },
+    "/api/v1/captions/correct-upcoming": {
+      "post": {
+        "operationId": "captions-correct-upcoming",
+        "summary": "Correct the caption settings of every upcoming broadcast (not live, not complete): closed captions on, HTTP POST, normal latency, 30 s delay. Writes only the settings that differ; title, times, privacy, thumbnail and stream binding are kept. Idempotent",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error {error: string}"
+          }
+        }
+      }
+    },
+    "/api/v1/captions/prepare-next": {
+      "post": {
+        "operationId": "captions-prepare-next",
+        "summary": "Get the next broadcast ready: select it (auto, within 6 h; never while one is live), language fi, caption offset 0, sound captions on, then read back and check. Returns checks; 409 when a check fails. Idempotent",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "Error {error: string}"
+          }
+        }
+      }
+    },
     "/api/v1/captions/upload": {
       "post": {
         "operationId": "captions-upload-api",

@@ -106,6 +106,20 @@ export class YouTubeClient {
     return (data.items || []).map((item) => this.mapBroadcast(item));
   }
 
+  /** Upcoming broadcasts as YouTube returns them (raw, with contentDetails), for caption checks. */
+  async listUpcomingResources(maxResults: number = 25): Promise<LiveBroadcastResource[]> {
+    const path = `/liveBroadcasts?part=snippet,status,contentDetails&broadcastStatus=upcoming&broadcastType=all&maxResults=${maxResults}`;
+    const data = await this.request<LiveBroadcastListResponse>(path);
+    return data.items || [];
+  }
+
+  /** One broadcast as YouTube returns it (raw), or null when it does not exist. */
+  async getBroadcastResource(id: string): Promise<LiveBroadcastResource | null> {
+    const path = `/liveBroadcasts?part=snippet,status,contentDetails&id=${encodeURIComponent(id)}`;
+    const data = await this.request<LiveBroadcastListResponse>(path);
+    return data.items?.[0] ?? null;
+  }
+
   /**
    * Get a specific broadcast by ID.
    */

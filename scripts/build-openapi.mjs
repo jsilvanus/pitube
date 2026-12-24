@@ -81,6 +81,8 @@ const ops = [
   ["get", "/api/v1/captions/music", "captions-music-get", "Music caption settings: enabled (default false), text, minSeconds, repeatSeconds", {}],
   ["put", "/api/v1/captions/music", "captions-music-set", "Set the music caption: enabled, text (1-40 chars), minSeconds (1-60), repeatSeconds (0 or 15-300)", {
     body: body({ type: "object", properties: { enabled: { type: "boolean" }, text: { type: "string", maxLength: 40 }, minSeconds: { type: "integer", minimum: 1, maximum: 60 }, repeatSeconds: { type: "integer" } } }, false) }],
+  ["post", "/api/v1/captions/correct-upcoming", "captions-correct-upcoming", "Correct the caption settings of every upcoming broadcast (not live, not complete): closed captions on, HTTP POST, normal latency, 30 s delay. Writes only the settings that differ; title, times, privacy, thumbnail and stream binding are kept. Idempotent", {}],
+  ["post", "/api/v1/captions/prepare-next", "captions-prepare-next", "Get the next broadcast ready: select it (auto, within 6 h; never while one is live), language fi, caption offset 0, sound captions on, then read back and check. Returns checks; 409 when a check fails. Idempotent", {}],
   ["post", "/api/v1/captions/upload", "captions-upload-api", "Upload the archived captions of a video as one caption track (captions.insert; replace to update an existing track). Only when called. dryRun reads only. Default language fi, offsetMs 0", {
     body: body({ type: "object", required: ["videoId"], properties: {
       videoId: { type: "string" },

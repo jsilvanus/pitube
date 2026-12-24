@@ -179,6 +179,7 @@ export function buildApp(config: PitubeConfig): PitubeApp {
     quota,
     access: config.access,
     captionArchiveDir: config.captionArchiveDir,
+    youtube: ytClient,
   });
   registerYouTubeOAuthRoutes(server, {
     clientId: config.youtubeClientId,
