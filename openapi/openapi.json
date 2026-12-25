@@ -940,7 +940,7 @@
     "/api/v1/captions/correct-upcoming": {
       "post": {
         "operationId": "captions-correct-upcoming",
-        "summary": "Correct the caption settings of every upcoming broadcast (not live, not complete): closed captions on, HTTP POST, normal latency, 30 s delay. Writes only the settings that differ; title, times, privacy, thumbnail and stream binding are kept. A refused broadcast is reported as failed and the others still run (502 when any failed). Idempotent",
+        "summary": "Correct the caption settings of every upcoming broadcast (not live, not complete): closed captions on, HTTP POST, normal latency, 30 s delay. Writes only the settings that differ; title, times, privacy, thumbnail and stream binding are kept. A refused broadcast is reported as failed and the others still run (502 when any failed). Broadcasts whose start is more than 6 h past, or with no start time, are skipped with a reason, not failed. Idempotent",
         "responses": {
           "200": {
             "description": "OK"

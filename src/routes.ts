@@ -236,7 +236,7 @@ export function registerRoutes(
       const results = await correctUpcomingCaptions({
         listUpcoming: () => yt.listUpcomingResources(25),
         update: (id, settings) => yt.updateBroadcast(id, settings),
-      });
+      }, { now: Date.now() });
       const failed = results.filter((r) => r.action === "failed").length;
       return reply.code(failed ? 502 : 200).send({ ok: failed === 0, failed, results });
     } catch (err: unknown) {

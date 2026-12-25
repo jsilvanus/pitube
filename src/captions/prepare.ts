@@ -80,14 +80,36 @@ export interface CorrectDeps {
  * Corrects every upcoming broadcast. One refused broadcast (e.g. YouTube refuses a change in the
  * testing state) does not stop the others: it is reported as "failed" and the rest carry on.
  */
-export async function correctUpcomingCaptions(deps: CorrectDeps): Promise<UpcomingCaptionResult[]> {
+/**
+ * An upcoming broadcast whose scheduled start is this far in the past is stale (a test, or a
+ * forgotten one YouTube still lists as upcoming). It is skipped, not failed. 6 h covers a service
+ * that starts late, and matches the auto-select window.
+ */
+export const STALE_AFTER_MS = 6 * 3_600_000;
+
+export interface CorrectOptions {
+  now?: number;
+  staleAfterMs?: number;
+}
+
+export async function correctUpcomingCaptions(deps: CorrectDeps, options: CorrectOptions = {}): Promise<UpcomingCaptionResult[]> {
   const items = await deps.listUpcoming();
+  const now = options.now ?? Date.now();
+  const staleAfterMs = options.staleAfterMs ?? STALE_AFTER_MS;
   const results: UpcomingCaptionResult[] = [];
   for (const item of items) {
     const base = { id: item.id, title: item.snippet.title, scheduledStartTime: item.snippet.scheduledStartTime };
     const state = item.status.lifeCycleStatus ?? "";
     if (!EDITABLE_STATES.has(state)) {
       results.push({ ...base, action: "skipped", fields: [], reason: `lifeCycleStatus ${state} is not editable` });
+      continue;
+    }
+    if (!item.snippet.scheduledStartTime) {
+      results.push({ ...base, action: "skipped", fields: [], reason: "no scheduled start time" });
+      continue;
+    }
+    if (Date.parse(item.snippet.scheduledStartTime) < now - staleAfterMs) {
+      results.push({ ...base, action: "skipped", fields: [], reason: `scheduled start is more than ${Math.round(staleAfterMs / 3_600_000)} h in the past (stale)` });
       continue;
     }
     const { settings, fields } = captionDiff(item);

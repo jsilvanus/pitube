@@ -23,8 +23,8 @@ function item(id: string, state: string, startMs: number, cd: Record<string, unk
 }
 
 test("captionDiff: empty when matching, lists only what differs", () => {
-  assert.deepEqual(captionDiff(item("a", "ready", 0)).fields, []);
-  const d = captionDiff(item("a", "ready", 0, { ...GOOD, latencyPreference: "low" }));
+  assert.deepEqual(captionDiff(item("a", "ready", at(2030, 1, 1, 10))).fields, []);
+  const d = captionDiff(item("a", "ready", at(2030, 1, 1, 10), { ...GOOD, latencyPreference: "low" }));
   assert.deepEqual(d.fields, ["latencyPreference"]);
   assert.deepEqual(d.settings, { latencyPreference: "normal" });
 });
@@ -33,10 +33,10 @@ test("correct-upcoming writes only what differs, skips live and complete", async
   const writes: string[] = [];
   const results = await correctUpcomingCaptions({
     listUpcoming: async () => [
-      item("ok", "ready", 0),
-      item("bad", "created", 0, { ...GOOD, enableClosedCaptions: false }),
-      item("live", "live", 0, {}),
-      item("done", "complete", 0, {}),
+      item("ok", "ready", at(2030, 1, 1, 10)),
+      item("bad", "created", at(2030, 1, 1, 10), { ...GOOD, enableClosedCaptions: false }),
+      item("live", "live", at(2030, 1, 1, 10), {}),
+      item("done", "complete", at(2030, 1, 1, 10), {}),
     ],
     update: async (id) => { writes.push(id); },
   });
@@ -48,9 +48,9 @@ test("correct-upcoming: a refused broadcast (testing state) does not stop the ot
   const writes: string[] = [];
   const results = await correctUpcomingCaptions({
     listUpcoming: async () => [
-      item("t1", "testing", 0, {}),
-      item("t2", "ready", 0, {}),
-      item("t3", "created", 0, {}),
+      item("t1", "testing", at(2030, 1, 1, 10), {}),
+      item("t2", "ready", at(2030, 1, 1, 10), {}),
+      item("t3", "created", at(2030, 1, 1, 10), {}),
     ],
     update: async (id) => {
       if (id === "t1") throw new Error("liveBroadcastUpdateNotAllowed: testing");
@@ -64,7 +64,7 @@ test("correct-upcoming: a refused broadcast (testing state) does not stop the ot
 });
 
 test("correct-upcoming is idempotent: a second run writes nothing", async () => {
-  let state = [item("a", "ready", 0, {})];
+  let state = [item("a", "ready", at(2030, 1, 1, 10), {})];
   const writes: string[] = [];
   const deps = {
     listUpcoming: async () => state,
@@ -173,4 +173,42 @@ test("a refused caption update for the next broadcast fails the run with the rea
   assert.equal(r.ok, false);
   assert.match(r.reason ?? "", /caption update refused/);
   assert.deepEqual(w.log, []);
+});
+
+test("correct-upcoming skips stale broadcasts (start more than 6 h ago) and ones with no start time, without failing", async () => {
+  const now = at(2026, 12, 25, 10, 0);
+  const writes: string[] = [];
+  const stale = item("old", "ready", at(2021, 3, 7, 18), {});
+  const noStart = { ...item("nostart", "ready", at(2030, 1, 1, 10), {}) } as LiveBroadcastResource;
+  (noStart.snippet as { scheduledStartTime?: string }).scheduledStartTime = undefined;
+  const coming = item("coming", "ready", at(2026, 12, 25, 16), {});
+  const results = await correctUpcomingCaptions({
+    listUpcoming: async () => [stale, noStart, coming],
+    update: async (id) => { writes.push(id); },
+  }, { now });
+  assert.deepEqual(writes, ["coming"]);
+  assert.equal(results.find((r) => r.id === "old")!.action, "skipped");
+  assert.match(results.find((r) => r.id === "old")!.reason!, /stale/);
+  assert.equal(results.find((r) => r.id === "nostart")!.action, "skipped");
+  assert.equal(results.find((r) => r.id === "coming")!.action, "updated");
+});
+
+test("correct-upcoming: a real failure on a coming broadcast is still a failure (not skipped)", async () => {
+  const now = at(2026, 12, 25, 10, 0);
+  const results = await correctUpcomingCaptions({
+    listUpcoming: async () => [item("soon", "ready", at(2026, 12, 25, 11), {})],
+    update: async () => { throw new Error("Latency preference not supported with other options selected"); },
+  }, { now });
+  assert.equal(results[0]!.action, "failed");
+  assert.match(results[0]!.reason!, /Latency preference/);
+});
+
+test("a start 5 h ago still counts (late service), 7 h ago does not", async () => {
+  const now = at(2026, 12, 25, 12, 0);
+  const results = await correctUpcomingCaptions({
+    listUpcoming: async () => [item("late", "testing", at(2026, 12, 25, 7), {}), item("older", "testing", at(2026, 12, 25, 5), {})],
+    update: async () => {},
+  }, { now });
+  assert.equal(results.find((r) => r.id === "late")!.action, "updated");
+  assert.equal(results.find((r) => r.id === "older")!.action, "skipped");
 });
