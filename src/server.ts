@@ -175,6 +175,7 @@ export function buildApp(config: PitubeConfig): PitubeApp {
           lifecycle: state,
           streamHealth: coordinator.getStreamHealth(),
         }),
+        captionSend: captionPipeline.sendHealth.snapshot(),
       };
     },
   });

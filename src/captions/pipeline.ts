@@ -6,6 +6,7 @@
  */
 
 import { LiveCaptionSender } from "./sender.js";
+import { CaptionSendHealth } from "./send-health.js";
 import type { CaptionStats, GatewayTranscriptEvent } from "../types.js";
 import type { TimingLog } from "../timing-log.js";
 import { textHash } from "../timing-log.js";
@@ -31,6 +32,8 @@ export interface CaptionPipelineOptions {
 
 export class CaptionPipeline {
   private sender: LiveCaptionSender | null = null;
+  /** Whether captions are reaching YouTube (reported to pigateway; no extra calls). */
+  readonly sendHealth = new CaptionSendHealth();
   private readonly youtubeDelayMs: number;
   /** Broadcast delay in YouTube, for the timing margin (PITUBE_BROADCAST_DELAY_MS; default 30 s). */
   private readonly broadcastDelayMs: number;
@@ -180,6 +183,7 @@ export class CaptionPipeline {
     const sender = this.sender;
     const ok = await sender.send(text, stampMs);
     const last = sender.lastSend;
+    this.sendHealth.record(ok, Date.now(), last?.statusCode ?? null, last?.error ?? null);
     const timing = meta.kind === "speech"
       ? captionTiming({
           startedAt: typeof meta.startedAt === "number" ? meta.startedAt : null,
