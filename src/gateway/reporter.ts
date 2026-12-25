@@ -16,6 +16,7 @@ export interface GatewayStatusReporterOptions {
     title?: string | null;
     lifecycleState?: GatewayYoutubeStatusPayload["lifecycleState"];
     broadcast?: GatewayYoutubeStatusPayload["broadcast"];
+    captionSend?: GatewayYoutubeStatusPayload["captionSend"];
   };
   fetchFn?: typeof fetch;
 }
@@ -67,6 +68,7 @@ export class GatewayStatusReporter {
       ...(current.title !== undefined ? { title: current.title } : {}),
       ...(current.lifecycleState !== undefined ? { lifecycleState: current.lifecycleState } : {}),
       ...(current.broadcast !== undefined ? { broadcast: current.broadcast } : {}),
+      ...(current.captionSend !== undefined ? { captionSend: current.captionSend } : {}),
       checkedAt: Date.now(),
       ttlMs: this.ttlMs,
     };

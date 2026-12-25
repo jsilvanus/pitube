@@ -1,3 +1,4 @@
+import type { CaptionSendHealthSnapshot } from "./captions/send-health.js";
 import type { BroadcastReadiness } from "./broadcast-readiness.js";
 import type { BroadcastSettings } from "./youtube/types.js";
 /**
@@ -92,6 +93,8 @@ export interface GatewayYoutubeStatusPayload {
   lifecycleState?: BroadcastState;
   /** Readiness of the selected broadcast (see broadcast-readiness.ts). */
   broadcast?: BroadcastReadiness;
+  /** Whether captions reach YouTube (see captions/send-health.ts). */
+  captionSend?: CaptionSendHealthSnapshot;
   checkedAt: number;
   ttlMs: number;
 }
